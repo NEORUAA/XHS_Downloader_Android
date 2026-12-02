@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -35,8 +39,10 @@ import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
 import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.TooltipDefaults
 import top.yukonga.miuix.kmp.basic.rememberTooltipState
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.icon.symbol.Next
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -44,6 +50,7 @@ internal fun DefaultStoragePreference(modifier: Modifier = Modifier, onClick: ()
     val tooltip = rememberTooltipState(isPersistent = true)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     var lineHeightPx by remember { mutableIntStateOf(0) }
     val summaryStyle = MiuixTheme.textStyles.body2
     val helpSize = with(density) {
@@ -54,8 +61,10 @@ internal fun DefaultStoragePreference(modifier: Modifier = Modifier, onClick: ()
         modifier = modifier,
         onClick = onClick,
         endActions = {
-            Icon(MiuixIcons.Basic.ArrowRight, contentDescription = null,
-                modifier = Modifier.size(width = 10.dp, height = 16.dp),
+            Icon(rememberSymbolPainter(MiuixIcons.Symbol.Next, weight = SymbolWeights.Light), contentDescription = null,
+                modifier = Modifier.size(width = 10.dp, height = 16.dp)
+                    .wrapContentSize(unbounded = true).size(width = 12.dp, height = 32.dp)
+                    .graphicsLayer { scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f },
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
         },
     ) {

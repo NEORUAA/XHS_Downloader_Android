@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -62,10 +63,12 @@ import com.neoruaa.xhsdn.ui.MiuixComponentHost
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import com.neoruaa.xhsdn.ui.useMiuixOs4
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
+import com.neoruaa.xhsdn.ui.TopAppBarBackButton
 import com.neoruaa.xhsdn.ui.TopAppBarIconButton
 import com.neoruaa.xhsdn.ui.DetailMediaWaterfall
 import com.neoruaa.xhsdn.ui.miuixBackdropSource
 import com.neoruaa.xhsdn.ui.miuixVerticalScrollEffects
+import com.neoruaa.xhsdn.ui.rememberContentUnderTopBar
 import com.neoruaa.xhsdn.ui.rememberMiuixTopBarBackdrop
 import com.neoruaa.xhsdn.ui.rememberWindowLayoutInfo
 import com.neoruaa.xhsdn.ui.navigation.AppRoute
@@ -82,9 +85,10 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -115,12 +119,12 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Copy
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.basic.DropdownImpl
@@ -412,19 +416,23 @@ private fun DetailScreen(
     topBarState: TopAppBarState
 ) {
     val scrollBehavior = MiuixScrollBehavior(state = topBarState)
+    val gridState = rememberLazyStaggeredGridState()
+    val contentUnderTopBar by rememberContentUnderTopBar(gridState, scrollBehavior)
     val windowLayoutInfo = rememberWindowLayoutInfo()
     val topBarBackdrop = rememberMiuixTopBarBackdrop()
 
     val componentScope = LocalMiuixComponentScope.current
     val useOs4 = useMiuixOs4()
     val menuAnchor = rememberGlassPopupAnchor()
-    val moreIcon = if (useOs4) MiuixIcons.Glass.More else MiuixIcons.MoreCircle
+    val moreIcon = remember(useOs4) {
+        (if (useOs4) MiuixIcons.Symbol.More else MiuixIcons.Symbol.MoreCircle).toImageVector()
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     val copyLabel = stringResource(R.string.copy_link)
     val menuEntries = listOf(DropdownEntry(items = listOf(
         DropdownItem(
             text = copyLabel,
-            icon = { modifier -> Icon(MiuixIcons.Glass.Copy, null, modifier = modifier) },
+            icon = { modifier -> Icon(rememberSymbolPainter(MiuixIcons.Symbol.Copy), null, modifier = modifier) },
             onClick = {
                 menuExpanded = false
                 onCopyUrl()
@@ -441,9 +449,9 @@ private fun DetailScreen(
                     title = uiState.taskTitle,
                     isWideScreen = windowLayoutInfo.isWideScreen,
                     backdrop = topBarBackdrop,
+                    isContentScrolled = contentUnderTopBar,
                     navigationIcon = {
-                        TopAppBarIconButton(
-                            imageVector = MiuixIcons.Back,
+                        TopAppBarBackButton(
                             contentDescription = stringResource(R.string.back_content_description),
                             onClick = onBack
                         )
@@ -457,7 +465,7 @@ private fun DetailScreen(
                                 modifier = if (useOs4) Modifier.glassPopupAnchor(
                                     anchor = menuAnchor,
                                     cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
-                                    floating = topBarState.contentOffset < 0f
+                                    floating = contentUnderTopBar
                                 ) else Modifier,
                                 iconModifier = if (useOs4) Modifier.glassPopupAnchorContent(menuAnchor) else Modifier
                             )
@@ -489,6 +497,7 @@ private fun DetailScreen(
         ) { padding ->
             Box(Modifier.fillMaxSize().miuixBackdropSource(topBarBackdrop)) {
                 FilesPage(
+                    gridState = gridState,
                     uiState = uiState,
                     onMediaClick = onMediaClick,
                     onDeleteMedia = onDeleteMedia,
@@ -496,8 +505,7 @@ private fun DetailScreen(
                     contentStartPadding = windowLayoutInfo.contentStartPadding,
                     contentEndPadding = windowLayoutInfo.contentEndPadding,
                     modifier = Modifier.fillMaxSize()
-                        .miuixVerticalScrollEffects()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .miuixVerticalScrollEffects(scrollBehavior)
                 )
             }
         }
@@ -507,7 +515,7 @@ private fun DetailScreen(
                 onDismissRequest = { menuExpanded = false },
                 anchor = menuAnchor,
                 anchorContent = {
-                    Icon(moreIcon, stringResource(R.string.more_options), modifier = Modifier.size(24.dp))
+                    Icon(moreIcon, stringResource(R.string.more_options), modifier = Modifier.size(28.dp))
                 },
                 entries = menuEntries,
                 backdrop = componentScope.pageBackdrop,
@@ -519,6 +527,7 @@ private fun DetailScreen(
 
 @Composable
 private fun FilesPage(
+    gridState: LazyStaggeredGridState,
     uiState: DetailUiState,
     onMediaClick: (MediaItem) -> Unit,
     onDeleteMedia: (MediaItem) -> Unit,
@@ -528,6 +537,7 @@ private fun FilesPage(
     modifier: Modifier = Modifier
 ) {
     LazyVerticalStaggeredGrid(
+        state = gridState,
         columns = StaggeredGridCells.Fixed(2),
         verticalItemSpacing = 10.dp,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -803,7 +813,7 @@ private fun MediaPreview(item: MediaItem, onClick: () -> Unit, onDelete: (MediaI
             ) {
                 if (item.type == MediaType.VIDEO) {
                     Icon(
-                        imageVector = MiuixIcons.Play,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                         contentDescription = stringResource(R.string.play_content_description),
                         modifier = Modifier.size(20.dp)
                     )
@@ -829,7 +839,7 @@ private fun MediaPreview(item: MediaItem, onClick: () -> Unit, onDelete: (MediaI
                 )
             }
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = stringResource(R.string.delete_content_description),
                 modifier = Modifier
                     .size(20.dp)
@@ -889,7 +899,7 @@ private fun PlaceholderMedia(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            imageVector = if (type == MediaType.VIDEO) MiuixIcons.Play else MiuixIcons.Info,
+            painter = rememberSymbolPainter(if (type == MediaType.VIDEO) MiuixIcons.Symbol.Play else MiuixIcons.Symbol.Info),
             contentDescription = null,
             modifier = Modifier.size(36.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary

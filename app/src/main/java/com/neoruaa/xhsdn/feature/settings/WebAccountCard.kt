@@ -27,8 +27,9 @@ import com.neoruaa.xhsdn.XHSApplication
 import com.neoruaa.xhsdn.ui.remoteThumbnail
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 @Composable
@@ -48,7 +49,7 @@ internal fun WebAccountCard(modifier: Modifier = Modifier, onClick: () -> Unit) 
             startAction = {
                 Box(Modifier.padding(end = 6.dp).size(48.dp)
                     .clip(CircleShape).background(colorResource(R.color.account_avatar_background)), contentAlignment = Alignment.Center) {
-                    Icon(MiuixIcons.Regular.Contacts, contentDescription = null,
+                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Contacts), contentDescription = null,
                         tint = Color.White, modifier = Modifier.size(28.dp))
                     avatar?.let { Image(it.asImageBitmap(), contentDescription = null,
                         contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp)) }

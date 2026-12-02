@@ -76,10 +76,11 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
@@ -212,7 +213,7 @@ fun SelectableMediaWaterfall(
     val footerHeight = with(density) { (primaryHeight + secondaryHeight).toDp() }.coerceAtLeast(26.dp) + 20.dp
     val leftPadding = contentPadding.calculateLeftPadding(contentDirection)
     val rightPadding = contentPadding.calculateRightPadding(contentDirection)
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val spacing = with(density) { 10.dp.roundToPx() }
         val horizontalPadding = with(density) { (leftPadding + rightPadding).roundToPx() }
         val availableWidth = (constraints.maxWidth - horizontalPadding - spacing).coerceAtLeast(0)
@@ -241,7 +242,7 @@ fun SelectableMediaWaterfall(
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
                 state = state,
-                modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(),
+                modifier = Modifier.fillMaxWidth().miuixVerticalScrollEffects(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalItemSpacing = 10.dp,
                 contentPadding = gridPadding,
@@ -493,7 +494,7 @@ fun DetailMediaPreview(
             ) {
                 if (item.type == MediaType.VIDEO) {
                     Icon(
-                        imageVector = MiuixIcons.Play,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -505,7 +506,7 @@ fun DetailMediaPreview(
                 )
             }
             Icon(
-                imageVector = MiuixIcons.Delete,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                 contentDescription = stringResource(R.string.delete_content_description),
                 modifier = Modifier
                     .size(24.dp)
@@ -650,7 +651,7 @@ fun SelectableMediaPreview(
             ) {
                 if (item.type == MediaType.VIDEO) {
                     Icon(
-                        imageVector = MiuixIcons.Play,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -680,7 +681,7 @@ private fun SelectablePlaceholderMedia(type: MediaType) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            imageVector = if (type == MediaType.VIDEO) MiuixIcons.Play else MiuixIcons.Info,
+            painter = rememberSymbolPainter(if (type == MediaType.VIDEO) MiuixIcons.Symbol.Play else MiuixIcons.Symbol.Info),
             contentDescription = null,
             modifier = Modifier.size(36.dp),
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary

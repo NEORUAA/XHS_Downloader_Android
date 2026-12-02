@@ -10,7 +10,9 @@ plugins {
 
 android {
     namespace = 'com.neoruaa.xhsdn'
-    compileSdk 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId "com.neoruaa.xhsdn"
@@ -65,18 +67,18 @@ room3 {
 }
 
 dependencies {
-    def miuixVersion = '0.9.4-d8efe187-SNAPSHOT'
+    def miuixVersion = '0.9.5-593e74a4-SNAPSHOT'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.0'
 
-    implementation "org.jetbrains.compose.runtime:runtime:1.12.1"
-    implementation "org.jetbrains.compose.foundation:foundation:1.12.1"
-    implementation "org.jetbrains.compose.ui:ui:1.12.1"
-    implementation "org.jetbrains.compose.ui:ui-tooling-preview:1.12.1"
-    debugImplementation "org.jetbrains.compose.ui:ui-tooling:1.12.1"
+    implementation "org.jetbrains.compose.runtime:runtime:1.13.0-rc01"
+    implementation "org.jetbrains.compose.foundation:foundation:1.13.0-rc01"
+    implementation "org.jetbrains.compose.ui:ui:1.13.0-rc01"
+    implementation "org.jetbrains.compose.ui:ui-tooling-preview:1.13.0-rc01"
+    debugImplementation "org.jetbrains.compose.ui:ui-tooling:1.13.0-rc01"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
 
     implementation 'androidx.datastore:datastore-preferences:1.2.1'
@@ -88,10 +90,9 @@ dependencies {
     implementation "top.yukonga.miuix.kmp:miuix-material-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion"
-    implementation "top.yukonga.miuix.kmp:miuix-glass-icons-android:$miuixVersion"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion"
     implementation "top.yukonga.miuix.kmp:miuix-preference-android:$miuixVersion"
-    implementation "top.yukonga.miuix.kmp:miuix-icons-android:$miuixVersion"
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
     implementation "io.github.kyant0:capsule:2.1.3"
 

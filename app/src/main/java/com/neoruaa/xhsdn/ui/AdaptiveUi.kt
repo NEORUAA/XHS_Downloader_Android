@@ -3,63 +3,49 @@
 
 package com.neoruaa.xhsdn.ui
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -71,26 +57,14 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassMotion
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.glass.ChevronBackward
-import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
-
-private val LocalMiuixTopBarBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-private val LocalMiuixTopBarSurfaceAlpha = staticCompositionLocalOf<State<Float>?> { null }
 
 @Immutable
 data class WindowLayoutInfo(
@@ -112,8 +86,8 @@ fun rememberWindowLayoutInfo(
         .asPaddingValues()
     val screenWidth = configuration.screenWidthDp.dp
     val centeredPadding = ((screenWidth - maxContentWidth) / 2).coerceAtLeast(0.dp)
-    val startInset = horizontalInsets.calculateLeftPadding(layoutDirection)
-    val endInset = horizontalInsets.calculateRightPadding(layoutDirection)
+    val startInset = horizontalInsets.calculateStartPadding(layoutDirection)
+    val endInset = horizontalInsets.calculateEndPadding(layoutDirection)
     val startPadding = maxOf(
         centeredPadding,
         startInset
@@ -145,6 +119,14 @@ fun rememberWindowLayoutInfo(
 }
 
 @Composable
+internal fun rememberContentUnderTopBar(
+    scrollableState: ScrollableState,
+    scrollBehavior: ScrollBehavior
+): State<Boolean> = remember(scrollableState, scrollBehavior) {
+    derivedStateOf { scrollableState.canScrollBackward || scrollBehavior.state.overscrollOffset < -1f }
+}
+
+@Composable
 fun AdaptiveTopAppBar(
     title: String,
     isWideScreen: Boolean,
@@ -155,125 +137,66 @@ fun AdaptiveTopAppBar(
     bottomContent: @Composable () -> Unit = {},
     scrollBehavior: ScrollBehavior? = null,
     contentModifier: Modifier = Modifier,
-    compact: Boolean = false,
     defaultWindowInsetsPadding: Boolean = true,
-    visualContentOffset: (() -> Float)? = null,
-    horizontalPadding: Dp? = null
+    isContentScrolled: Boolean? = null
 ) {
-    val fixedHeight = isWideScreen || compact
-    val barState = scrollBehavior?.state
-    var restoreHeightOffsetAfterMeasure by remember(barState, fixedHeight) {
-        mutableStateOf(!fixedHeight && barState?.heightOffsetLimit == 0f)
-    }
-    val largeBarModifier = if (!fixedHeight && barState != null) {
-        Modifier.layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            val limit = barState.heightOffsetLimit
-            // The native large title publishes its measured range before this parent returns.
-            if (restoreHeightOffsetAfterMeasure && limit < 0f && limit > -Float.MAX_VALUE) {
-                barState.heightOffset = if (barState.contentOffset < 0f) limit else 0f
-                restoreHeightOffsetAfterMeasure = false
+    if (useMiuixOs4()) {
+        val scrolled by remember(scrollBehavior, isContentScrolled) {
+            derivedStateOf {
+                isContentScrolled ?: scrollBehavior?.state?.let {
+                    it.contentOffset < -1f || it.overscrollOffset < -1f
+                } ?: true
             }
-            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
         }
-    } else Modifier
-
-    if (useMiuixOs4() && fixedHeight) {
-        MiuixProgressiveAppBarSurface(
-            backdrop = backdrop,
-            modifier = modifier,
-            scrollBehavior = scrollBehavior,
-            visualContentOffset = visualContentOffset
-        ) {
-            FixedSmallTopAppBar(
-                title = title,
-                modifier = contentModifier,
-                color = Color.Transparent,
-                navigationIcon = navigationIcon,
-                actions = actions,
-                bottomContent = bottomContent,
-                scrollBehavior = scrollBehavior,
-                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-                compactTitle = compact,
-                navigationIconPadding = horizontalPadding ?: GlassTopAppBarDefaults.HorizontalPadding,
-                actionIconPadding = horizontalPadding ?: GlassTopAppBarDefaults.HorizontalPadding
-            )
-        }
-    } else if (useMiuixOs4()) {
         GlassTopAppBar(
             title = title,
-            modifier = modifier.then(largeBarModifier),
+            modifier = modifier,
             contentModifier = contentModifier,
+            expandable = !isWideScreen,
+            isContentScrolled = scrolled,
             progressiveBlur = true,
             backdrop = backdrop,
-            style = GlassDefaults.style(isSystemInDarkTheme()),
             scrollBehavior = scrollBehavior,
-            visualContentOffset = visualContentOffset,
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             navigationIcon = navigationIcon,
             actions = actions,
             bottomContent = bottomContent
         )
-    } else if (fixedHeight) {
-        FixedSmallTopAppBar(
-            title = title,
-            modifier = modifier.then(contentModifier).miuixTopBarBlur(backdrop),
-            color = backdrop.miuixTopBarColor(),
-            navigationIcon = navigationIcon,
-            actions = actions,
-            bottomContent = bottomContent,
-            scrollBehavior = scrollBehavior,
-            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-            compactTitle = compact,
-            navigationIconPadding = horizontalPadding ?: TopAppBarDefaults.NavigationIconPadding,
-            actionIconPadding = horizontalPadding ?: TopAppBarDefaults.ActionIconPadding
-        )
     } else {
         TopAppBar(
             title = title,
-            largeTitle = title,
-            modifier = modifier.then(largeBarModifier).then(contentModifier).miuixTopBarBlur(backdrop),
+            modifier = modifier.then(contentModifier).miuixTopBarBlur(backdrop),
+            expandable = !isWideScreen,
             color = backdrop.miuixTopBarColor(),
             navigationIcon = navigationIcon,
             actions = actions,
             bottomContent = bottomContent,
             scrollBehavior = scrollBehavior,
-            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-            navigationIconPadding = horizontalPadding ?: TopAppBarDefaults.NavigationIconPadding,
-            actionIconPadding = horizontalPadding ?: TopAppBarDefaults.ActionIconPadding
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding
         )
     }
 }
 
-/** Adapts the native four-slot layout and places the action slot omitted by this snapshot. */
+/** Sheet titles keep their count visible, fitting between the controls when space is tight. */
 @Composable
-private fun FixedSmallTopAppBar(
+internal fun FixedSmallTopAppBar(
     title: String,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surface,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    bottomContent: @Composable () -> Unit = {},
-    scrollBehavior: ScrollBehavior? = null,
-    defaultWindowInsetsPadding: Boolean = true,
-    compactTitle: Boolean = false,
-    navigationIconPadding: Dp = TopAppBarDefaults.NavigationIconPadding,
-    actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding
+    navigationIconPadding: Dp,
+    actionIconPadding: Dp,
+    centerHeight: Dp = TopAppBarDefaults.SmallTopAppBarCenterHeight
 ) {
     val titleFontSize = MiuixTheme.textStyles.title3.fontSize
-    val titleAutoSize = remember(compactTitle, titleFontSize) {
-        if (compactTitle) TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = titleFontSize) else null
-    }
-    SideEffect {
-        scrollBehavior?.state?.let { state ->
-            if (state.heightOffsetLimit != 0f) state.heightOffsetLimit = 0f
-            if (state.heightOffset != 0f) state.heightOffset = 0f
-        }
+    val titleAutoSize = remember(titleFontSize) {
+        TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = titleFontSize)
     }
     Layout(
         content = {
             Box(Modifier.padding(start = navigationIconPadding)) { navigationIcon() }
-            Box(Modifier.padding(horizontal = if (compactTitle) 8.dp else TopAppBarDefaults.TitlePadding)) {
+            Box(Modifier.padding(horizontal = 8.dp)) {
                 Text(
                     text = title,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -281,7 +204,7 @@ private fun FixedSmallTopAppBar(
                     fontSize = titleFontSize,
                     autoSize = titleAutoSize,
                     fontWeight = FontWeight.Medium,
-                    overflow = if (compactTitle) TextOverflow.StartEllipsis else TextOverflow.Ellipsis,
+                    overflow = TextOverflow.StartEllipsis,
                     softWrap = false
                 )
             }
@@ -291,18 +214,9 @@ private fun FixedSmallTopAppBar(
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions
             )
-            Box { bottomContent() }
         },
         modifier = modifier
             .background(color)
-            .then(
-                if (defaultWindowInsetsPadding) {
-                    Modifier
-                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                } else Modifier
-            )
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
             .pointerInput(Unit) { detectTapGestures { } }
     ) { measurables, constraints ->
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
@@ -311,19 +225,14 @@ private fun FixedSmallTopAppBar(
         val availableTitleWidth = if (constraints.hasBoundedWidth) {
             (constraints.maxWidth - navigation.width - actionsPlaceable.width).coerceAtLeast(0)
         } else Constraints.Infinity
-        val titleMaxWidth = if (availableTitleWidth == Constraints.Infinity) {
-            availableTitleWidth
-        } else (availableTitleWidth * 0.9f).roundToInt()
-        val titlePlaceable = measurables[1].measure(looseConstraints.copy(maxWidth = titleMaxWidth))
-        val bottom = measurables[3].measure(looseConstraints)
+        val titlePlaceable = measurables[1].measure(looseConstraints.copy(maxWidth = availableTitleWidth))
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else {
-            maxOf(navigation.width + titlePlaceable.width + actionsPlaceable.width, bottom.width)
-                .coerceAtLeast(constraints.minWidth)
+            (navigation.width + titlePlaceable.width + actionsPlaceable.width).coerceAtLeast(constraints.minWidth)
         }
-        val centerY = TopAppBarDefaults.SmallTopAppBarCenterHeight.roundToPx() / 2
+        val centerY = centerHeight.roundToPx() / 2
         val titleY = centerY - titlePlaceable.height / 2
         val contentTop = maxOf(TopAppBarDefaults.CollapsedHeight.roundToPx(), titleY + titlePlaceable.height)
-        layout(width, contentTop + bottom.height) {
+        layout(width, contentTop) {
             navigation.placeRelative(0, centerY - navigation.height / 2)
             actionsPlaceable.placeRelative(width - actionsPlaceable.width, centerY - actionsPlaceable.height / 2)
             val leadingWidth = if (layoutDirection == LayoutDirection.Ltr) navigation.width else actionsPlaceable.width
@@ -335,92 +244,30 @@ private fun FixedSmallTopAppBar(
                 titleX = width - trailingWidth - titlePlaceable.width
             }
             titlePlaceable.place(titleX, titleY)
-            bottom.placeRelative(0, contentTop)
         }
     }
 }
 
-/** Buttons sample the rendered blur band independently of the raw scroll-content texture. */
 @Composable
-private fun MiuixProgressiveAppBarSurface(
-    backdrop: LayerBackdrop?,
-    modifier: Modifier = Modifier,
-    scrollBehavior: ScrollBehavior? = null,
-    visualContentOffset: (() -> Float)? = null,
-    content: @Composable () -> Unit
+internal fun TopAppBarBackButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val currentOffset by rememberUpdatedState(visualContentOffset)
-    val isContentScrolled by remember(scrollBehavior) {
-        derivedStateOf {
-            val offset = currentOffset?.invoke() ?: scrollBehavior?.state?.contentOffset
-            offset?.let { it < 0f } ?: true
-        }
+    val os4 = useMiuixOs4()
+    val direction = LocalLayoutDirection.current
+    val imageVector = remember(os4) {
+        (if (os4) MiuixIcons.Symbol.ChevronBackward else MiuixIcons.Symbol.Back).toImageVector()
     }
-    val collapseRamp = GlassTopAppBarDefaults.collapseRamp(scrollBehavior, visualContentOffset)
-    val transition = updateTransition(isContentScrolled, label = "compactGlassTopBarFloat")
-    val maskProgress = transition.animateFloat(
-        transitionSpec = { GlassMotion.topBarMask() },
-        label = "compactGlassTopBarMask"
-    ) { if (it) 1f else 0f }
-    val scrolledMaterialProgress = transition.animateFloat(
-        transitionSpec = { GlassMotion.topBarButtonFloat() },
-        label = "compactGlassTopBarMaterial"
-    ) { if (it) 1f else 0f }
-    val materialProgress = remember(scrolledMaterialProgress, scrollBehavior, collapseRamp) {
-        derivedStateOf {
-            val elasticProgress = if (scrollBehavior != null && scrollBehavior.state.overscrollOffset != 0f) {
-                collapseRamp.value
-            } else 0f
-            maxOf(scrolledMaterialProgress.value, elasticProgress)
+    TopAppBarIconButton(
+        imageVector = imageVector,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+        iconModifier = Modifier.size(if (os4) 28.dp else 24.dp).graphicsLayer {
+            scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f
         }
-    }
-    var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val renderedBackdrop = rememberLayerBackdrop {
-        val coordinates = backgroundCoordinates?.takeIf { it.isAttached }
-        backdrop?.let { scene ->
-            with(scene) { drawBackdrop(this@rememberLayerBackdrop, coordinates) }
-        }
-        drawContent()
-    }
-    val blurColors = BlurDefaults.blurColors(
-        blendColors = listOf(BlendColorEntry(MiuixTheme.colorScheme.surface.copy(alpha = 0.3f)))
     )
-    Box(modifier = modifier) {
-        if (backdrop != null) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .layout { measurable, constraints ->
-                        val bandHeight = ((constraints.maxHeight + 20.dp.toPx()) * 1.2f).toInt()
-                        val placeable = measurable.measure(
-                            constraints.copy(minHeight = bandHeight, maxHeight = bandHeight)
-                        )
-                        layout(constraints.maxWidth, constraints.maxHeight) { placeable.placeRelative(0, 0) }
-                    }
-                    .onGloballyPositioned { backgroundCoordinates = it }
-                    .layerBackdrop(renderedBackdrop)
-                    .graphicsLayer {
-                        val offset = currentOffset?.invoke() ?: scrollBehavior?.state?.visualContentOffset
-                        alpha = offset?.let {
-                            (-it / GlassTopAppBarDefaults.ProgressiveBlurRampDistance.toPx()).coerceIn(0f, 1f)
-                        } ?: maskProgress.value
-                    }
-                    .progressiveTextureBlur(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        gradient = ProgressiveBlur.Top.copy(curve = 0.5f),
-                        blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
-                        colors = blurColors
-                    )
-            )
-        }
-        CompositionLocalProvider(
-            LocalMiuixTopBarBackdrop provides renderedBackdrop.takeIf { backdrop != null },
-            LocalMiuixTopBarSurfaceAlpha provides materialProgress
-        ) {
-            content()
-        }
-    }
 }
 
 @Composable
@@ -434,7 +281,6 @@ fun TopAppBarIconButton(
 ) {
     val useOs4 = useMiuixOs4()
     if (useOs4) {
-        val renderedBackdrop = LocalMiuixTopBarBackdrop.current
         // This snapshot has no enabled parameter. Block input before its native clickable.
         val disabledModifier = if (enabled) Modifier else Modifier
             .clearAndSetSemantics {
@@ -454,16 +300,12 @@ fun TopAppBarIconButton(
             }
         GlassIconButton(
             onClick = { if (enabled) onClick() },
-            modifier = modifier.then(disabledModifier),
-            inheritTopBarMaterial = renderedBackdrop == null,
-            backdrop = renderedBackdrop,
-            surfaceAlpha = LocalMiuixTopBarSurfaceAlpha.current?.value ?: 1f,
-            style = GlassDefaults.style(isSystemInDarkTheme())
+            modifier = modifier.then(disabledModifier)
         ) {
             Icon(
-                imageVector = if (imageVector == MiuixIcons.Back) MiuixIcons.Glass.ChevronBackward else imageVector,
+                imageVector = imageVector,
                 contentDescription = contentDescription,
-                modifier = iconModifier.size(24.dp),
+                modifier = iconModifier.size(28.dp),
                 tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
             )
         }

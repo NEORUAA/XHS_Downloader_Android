@@ -12,6 +12,11 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
+        mavenLocal {
+            content {
+                includeGroup 'top.yukonga.miuix.kmp'
+            }
+        }
         google()
         mavenCentral()
         maven {

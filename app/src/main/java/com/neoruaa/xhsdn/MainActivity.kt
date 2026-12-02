@@ -37,7 +37,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
@@ -93,7 +92,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.WindowInsets
@@ -101,7 +99,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -140,8 +137,21 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -157,6 +167,7 @@ import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
 import com.neoruaa.xhsdn.ui.useMiuixOs4
 import com.neoruaa.xhsdn.ui.TopAppBarIconButton
+import com.neoruaa.xhsdn.ui.rememberContentUnderTopBar
 import com.neoruaa.xhsdn.ui.CapsuleTabRow
 import com.neoruaa.xhsdn.ui.HistorySearchOverlay
 import com.neoruaa.xhsdn.ui.historySearchBarTransition
@@ -187,7 +198,6 @@ import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import top.yukonga.miuix.kmp.window.WindowListPopup
-import top.yukonga.miuix.kmp.icon.extended.More
 import androidx.compose.ui.res.stringResource
 import android.util.Log
 import androidx.compose.ui.text.font.FontWeight
@@ -202,40 +212,15 @@ import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.glassPanel
-import top.yukonga.miuix.kmp.glass.glassPress
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassStyles
-import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.icon.glass.More
-import top.yukonga.miuix.kmp.icon.glass.Copy
-import top.yukonga.miuix.kmp.icon.glass.Delete
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Download
-import top.yukonga.miuix.kmp.icon.glass.SelectAll
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Paste
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import com.neoruaa.xhsdn.ui.ActionIconButton
 import com.kyant.capsule.ContinuousCapsule
 import com.neoruaa.xhsdn.data.TaskStatus
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.extended.Notes
 import com.neoruaa.xhsdn.ui.MiuixBottomSheet
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -926,9 +911,9 @@ private fun MainScreen(
 ) {
     val windowLayoutInfo = rememberWindowLayoutInfo()
     val topBarBackdrop = rememberMiuixTopBarBackdrop()
-    val useOs4 = useMiuixOs4()
     val componentScope = LocalMiuixComponentScope.current
     val statusListState = rememberLazyListState()
+    val contentUnderTopBar by rememberContentUnderTopBar(statusListState, scrollBehavior)
     var searchExpanded by rememberSaveable {
         mutableStateOf(false)
     }
@@ -988,7 +973,7 @@ private fun MainScreen(
             topContentPadding = topPadding,
             modifier = Modifier
                 .fillMaxSize(),
-            nestedScrollConnection = if (searchMode) null else scrollBehavior.nestedScrollConnection,
+            scrollBehavior = if (searchMode) null else scrollBehavior,
             searchMode = searchMode
         )
     }
@@ -1036,6 +1021,7 @@ private fun MainScreen(
                     isWideScreen = windowLayoutInfo.isWideScreen,
                     backdrop = topBarBackdrop,
                     scrollBehavior = scrollBehavior,
+                    isContentScrolled = contentUnderTopBar,
                     contentModifier = Modifier.historySearchBarTransition(searchExpanded) { 1f },
                     actions = {
                         Row(
@@ -1043,13 +1029,13 @@ private fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TopAppBarIconButton(
-                                imageVector = if (useOs4) MiuixIcons.Glass.Search else MiuixIcons.Basic.Search,
+                                imageVector = remember { MiuixIcons.Symbol.Search.toImageVector() },
                                 contentDescription = stringResource(R.string.main_search_history),
                                 iconModifier = Modifier.size(28.dp),
                                 onClick = { searchExpanded = true }
                             )
                             TopAppBarIconButton(
-                                imageVector = if (useOs4) MiuixIcons.Glass.SettingsOutline else MiuixIcons.Settings,
+                                imageVector = remember { MiuixIcons.Symbol.Settings.toImageVector() },
                                 contentDescription = stringResource(R.string.settings),
                                 onClick = onOpenSettings
                             )
@@ -1058,6 +1044,7 @@ private fun MainScreen(
                     bottomContent = {
                         CapsuleTabRow(
                             tabs = filterLabels,
+                            surfaceActive = contentUnderTopBar,
                             selectedIndex = historyUiState.selectedFilter.ordinal,
                             onSelect = { index ->
                                 HistoryFilter.entries.getOrNull(index)?.let(onHistoryFilterChange)
@@ -1078,18 +1065,19 @@ private fun MainScreen(
         }
 
         HistorySearchOverlay(
+            state = searchListState,
             expanded = searchExpanded,
             onQueryChange = onHistoryQueryChange,
             onQueryClear = onHistoryQueryClear,
             onDismissRequest = closeSearch
-        ) { query ->
+        ) { query, topPadding ->
             LaunchedEffect(query) {
                 if (lastSearchQuery != query) {
                     lastSearchQuery = query
                     searchListState.scrollToItem(0)
                 }
             }
-            if (query.isNotBlank() && historyUiState.query == query) historyContent(0.dp, true)
+            if (query.isNotBlank() && historyUiState.query == query) historyContent(topPadding, true)
         }
 
         SelectiveDownloadSheet(
@@ -1108,7 +1096,6 @@ internal fun SelectiveDownloadSheet(
     onSave: () -> Unit,
     onToggleItem: (String) -> Unit
 ) {
-    val useOs4 = useMiuixOs4()
     val selectiveState = uiState.selectiveDownload
     val gridState = key(selectiveState.items.firstOrNull()?.path) {
         rememberLazyStaggeredGridState()
@@ -1122,12 +1109,13 @@ internal fun SelectiveDownloadSheet(
             selectiveState.selectedPaths.size, selectiveState.items.size),
         allowDismiss = true,
         onDismissRequest = onCancel,
-        visualContentOffset = {
-            -(gridState.scrollIndicatorState?.scrollOffset ?: gridState.firstVisibleItemScrollOffset).toFloat()
+        scrollOffset = {
+            (gridState.scrollIndicatorState?.scrollOffset ?: gridState.firstVisibleItemScrollOffset).toFloat()
         },
         startAction = {
             TopAppBarIconButton(
-                imageVector = if (useOs4) MiuixIcons.Glass.Close else MiuixIcons.Close,
+                iconModifier = Modifier.size(24.dp),
+                imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
                 contentDescription = stringResource(R.string.cancel),
                 onClick = onCancel
             )
@@ -1135,7 +1123,8 @@ internal fun SelectiveDownloadSheet(
         endAction = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TopAppBarIconButton(
-                    imageVector = if (useOs4) MiuixIcons.Glass.SelectAll else MiuixIcons.Regular.SelectAll,
+                    iconModifier = Modifier.size(24.dp),
+                    imageVector = remember { MiuixIcons.Symbol.SelectAll.toImageVector() },
                     contentDescription = stringResource(R.string.download_select_all),
                     onClick = {
                         val all = selectiveState.selectedPaths.size == selectiveState.items.size
@@ -1144,7 +1133,8 @@ internal fun SelectiveDownloadSheet(
                     }
                 )
                 TopAppBarIconButton(
-                    imageVector = if (useOs4) MiuixIcons.Glass.Download else MiuixIcons.Regular.Download,
+                    iconModifier = Modifier.size(24.dp),
+                    imageVector = remember { MiuixIcons.Symbol.Download.toImageVector() },
                     contentDescription = stringResource(R.string.download_button),
                     onClick = onSave,
                     enabled = canSave
@@ -1153,7 +1143,6 @@ internal fun SelectiveDownloadSheet(
         }
     ) { contentPadding ->
         com.neoruaa.xhsdn.ui.SelectableMediaWaterfall(
-            modifier = Modifier.fillMaxSize(),
             items = selectiveState.items,
             selectedPaths = selectiveState.selectedPaths,
             onToggle = onToggleItem,
@@ -1212,17 +1201,13 @@ private fun HistoryPage(
     contentStartPadding: androidx.compose.ui.unit.Dp,
     contentEndPadding: androidx.compose.ui.unit.Dp,
     topContentPadding: androidx.compose.ui.unit.Dp,
-    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
+    scrollBehavior: ScrollBehavior? = null,
     searchMode: Boolean = false
 ) {
     val useOs4 = useMiuixOs4()
     val isDark = isSystemInDarkTheme()
-    val sceneColor = MiuixTheme.colorScheme.surface
     val menuBackdrop = if (useOs4) {
-        rememberLayerBackdrop {
-            drawRect(sceneColor)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     } else null
     val menuAnchor = rememberGlassPopupAnchor()
     var taskMenuTarget by remember { mutableStateOf<com.neoruaa.xhsdn.data.DownloadTask?>(null) }
@@ -1325,16 +1310,7 @@ private fun HistoryPage(
                     state = statusListState,
                     overscrollEffect = null,
                     contentPadding = PaddingValues(top = topContentPadding),
-                    modifier = if (nestedScrollConnection != null) {
-                        Modifier
-                            .fillMaxSize()
-                            .miuixVerticalScrollEffects()
-                            .nestedScroll(nestedScrollConnection)
-                    } else {
-                        Modifier
-                            .fillMaxSize()
-                            .miuixVerticalScrollEffects()
-                    }
+                    modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior)
                 ) {
                         if (filteredTasks.isEmpty()) {
                             item(key = "history_empty") {
@@ -1354,7 +1330,7 @@ private fun HistoryPage(
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Info,
+                                        imageVector = remember { MiuixIcons.Symbol.Info.toImageVector() },
                                         contentDescription = stringResource(
                                             if (hasNoHistory) {
                                                 R.string.no_downloaded_files
@@ -1508,7 +1484,9 @@ private fun HistoryPage(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = if (manualInputLinks) MiuixIcons.Regular.Link else MiuixIcons.File,
+                                    imageVector = remember(manualInputLinks) {
+                                        (if (manualInputLinks) MiuixIcons.Symbol.Link else MiuixIcons.Symbol.File).toImageVector()
+                                    },
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 8.dp),
                                     tint = MiuixTheme.colorScheme.onPrimary
@@ -1529,33 +1507,12 @@ private fun HistoryPage(
                         }
                     }
                     val primaryColor = MiuixTheme.colorScheme.primary
-                    if (useOs4 && backdrop != null) {
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val tintedStyle = remember(primaryColor) {
-                            GlassStyles.TintBlue.copy(
-                                inner = GlassStyles.TintBlue.inner.copy(tint = primaryColor)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .glassPress(interactionSource)
-                                .glassPanel(
-                                    backdrop = backdrop,
-                                    shape = GlassShape(18.dp),
-                                    style = tintedStyle,
-                                    material = GlassTopAppBarDefaults.buttonMaterial(),
-                                    stroke = GlassTopAppBarDefaults.buttonStroke(),
-                                    shading = true,
-                                    fallback = Modifier.squircleSurface(primaryColor, 18.dp)
-                                )
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClick = onDownloadClick
-                                )
+                    if (useOs4) {
+                        GlassFloatingActionButton(
+                            onClick = onDownloadClick,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            backdrop = backdrop,
+                            shape = GlassShape(18.dp)
                         ) {
                             downloadContent()
                         }
@@ -1589,9 +1546,9 @@ private fun HistoryPage(
                                 size = 56.dp
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.More,
+                                    imageVector = remember { MiuixIcons.Symbol.More.toImageVector() },
                                     contentDescription = stringResource(R.string.more_options),
-                                    modifier = Modifier.size(24.dp).glassPopupAnchorContent(menuAnchor),
+                                    modifier = Modifier.size(28.dp).glassPopupAnchorContent(menuAnchor),
                                     tint = MiuixTheme.colorScheme.onSurface
                                 )
                             }
@@ -1609,7 +1566,7 @@ private fun HistoryPage(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.More,
+                                        imageVector = remember { MiuixIcons.Symbol.More.toImageVector() },
                                         contentDescription = stringResource(R.string.more_options),
                                         modifier = Modifier.fillMaxSize(0.4f),
                                         tint = MiuixTheme.colorScheme.onPrimary
@@ -1650,7 +1607,7 @@ private fun HistoryPage(
                                             item = DropdownItem(
                                                 text = item,
                                                 icon = if (index == linkActions.size) {
-                                                    { Icon(MiuixIcons.Regular.Delete, contentDescription = null, modifier = it) }
+                                                    { Icon(remember { MiuixIcons.Symbol.Delete.toImageVector() }, contentDescription = null, modifier = it) }
                                                 } else null
                                             ),
                                             optionSize = menuItems.size,
@@ -1722,7 +1679,7 @@ private fun HistoryPage(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Info,
+                                    imageVector = remember { MiuixIcons.Symbol.Info.toImageVector() },
                                     contentDescription = null,
                                     tint = MiuixTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(24.dp)
@@ -1742,7 +1699,7 @@ private fun HistoryPage(
                                     )
                                 }
                                 Icon(
-                                    imageVector = MiuixIcons.Close,
+                                    imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
                                     contentDescription = stringResource(R.string.common_dismiss),
                                     tint = MiuixTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(20.dp)
@@ -1777,9 +1734,9 @@ private fun HistoryPage(
                 anchor = menuAnchor,
                 anchorContent = {
                     Icon(
-                        imageVector = MiuixIcons.Glass.More,
+                        imageVector = remember { MiuixIcons.Symbol.More.toImageVector() },
                         contentDescription = stringResource(R.string.more_options),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(28.dp),
                         tint = MiuixTheme.colorScheme.onSurface
                     )
                 },
@@ -1813,7 +1770,7 @@ private fun HistoryPage(
             ) {
                 GlassPopupItem(
                     text = stringResource(R.string.common_copy_link),
-                    icon = MiuixIcons.Glass.Copy,
+                    icon = remember { MiuixIcons.Symbol.Copy.toImageVector() },
                     onClick = {
                         taskMenuTarget?.let { onCopyUrl(it.noteUrl) }
                         showTaskMenu = false
@@ -1821,7 +1778,7 @@ private fun HistoryPage(
                 )
                 GlassPopupItem(
                     text = stringResource(R.string.delete_content_description),
-                    icon = MiuixIcons.Glass.Delete,
+                    icon = remember { MiuixIcons.Symbol.Delete.toImageVector() },
                     onClick = {
                         taskToDelete = taskMenuTarget
                         showTaskMenu = false
@@ -2231,22 +2188,22 @@ private fun TaskCell(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (task.isActive || task.status == TaskStatus.PAUSED) {
-                            ActionIconButton(imageVector = MiuixIcons.Regular.Close, contentDescription = stringResource(R.string.download_cancel), onClick = onCancel)
+                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() }, contentDescription = stringResource(R.string.download_cancel), onClick = onCancel)
                         }
                         if (task.status in setOf(TaskStatus.QUEUED, TaskStatus.RESOLVING, TaskStatus.DOWNLOADING)) {
-                            ActionIconButton(imageVector = MiuixIcons.Regular.Pause, contentDescription = stringResource(R.string.download_pause), onClick = onStop)
+                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Pause.toImageVector() }, contentDescription = stringResource(R.string.download_pause), onClick = onStop)
                         }
                         if (task.status in setOf(TaskStatus.PAUSED, TaskStatus.WAITING_FOR_USER)) {
                             ActionIconButton(imageVector = if (task.status == TaskStatus.WAITING_FOR_USER) {
-                                    MiuixIcons.Regular.SelectAll
+                                    remember { MiuixIcons.Symbol.SelectAll.toImageVector() }
                                 } else {
-                                    MiuixIcons.Regular.Play
+                                    remember { MiuixIcons.Symbol.Play.toImageVector() }
                                 },
                                 contentDescription = stringResource(if (task.status == TaskStatus.WAITING_FOR_USER) R.string.download_select else R.string.download_resume), onClick = onContinue)
                         }
                         if (task.status in setOf(TaskStatus.FAILED, TaskStatus.PARTIAL, TaskStatus.CANCELLED)) {
-                            ActionIconButton(imageVector = MiuixIcons.Regular.Refresh, contentDescription = stringResource(R.string.retry), onClick = onRetry)
-                            ActionIconButton(imageVector = MiuixIcons.Regular.Link, contentDescription = stringResource(R.string.web_crawl_option), onClick = onWebCrawl)
+                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Refresh.toImageVector() }, contentDescription = stringResource(R.string.retry), onClick = onRetry)
+                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Link.toImageVector() }, contentDescription = stringResource(R.string.web_crawl_option), onClick = onWebCrawl)
                         }
                     }
                 }
@@ -2268,11 +2225,11 @@ private fun TaskCell(
                 val actions = listOf(
                     DropdownItem(
                         text = stringResource(R.string.common_copy_link),
-                        icon = { Icon(MiuixIcons.Regular.Copy, contentDescription = null, modifier = it) }
+                        icon = { Icon(remember { MiuixIcons.Symbol.Copy.toImageVector() }, contentDescription = null, modifier = it) }
                     ),
                     DropdownItem(
                         text = stringResource(R.string.delete_content_description),
-                        icon = { Icon(MiuixIcons.Regular.Delete, contentDescription = null, modifier = it) }
+                        icon = { Icon(remember { MiuixIcons.Symbol.Delete.toImageVector() }, contentDescription = null, modifier = it) }
                     )
                 )
                 actions.forEachIndexed { index, action ->

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridLayoutInfo
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -63,10 +65,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.SelectAll
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.SelectAll
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @RunWith(AndroidJUnit4::class)
@@ -97,6 +100,7 @@ class MediaPreviewSheetTest {
                 val density = Density(scale, fontScale = 1f)
                 val horizontalInset = 24.dp + with(density) { extraInsetPixels.toDp() }
                 val gridState = LazyStaggeredGridState()
+                val displayedItems = mutableStateOf(items.take(2))
                 val reachedEnd = AtomicBoolean(false)
                 fun gridInfo(): LazyStaggeredGridLayoutInfo {
                     var info: LazyStaggeredGridLayoutInfo? = null
@@ -110,8 +114,8 @@ class MediaPreviewSheetTest {
                                 MiuixComponentHost {
                                     SelectableMediaWaterfall(
                                         modifier = Modifier.requiredWidth(with(density) { viewportWidth.toDp() })
-                                            .height(480.dp),
-                                        items = items,
+                                            .heightIn(max = 480.dp),
+                                        items = displayedItems.value,
                                         selectedPaths = itemKeys,
                                         onToggle = {},
                                         state = gridState,
@@ -125,6 +129,17 @@ class MediaPreviewSheetTest {
                         }
                     }
                 }
+                awaitCondition("Short waterfall did not measure at width=$viewportWidth, density=$scale") {
+                    val info = gridInfo()
+                    info.viewportSize.width == viewportWidth && info.totalItemsCount == 3 &&
+                        info.visibleItemsInfo.size == 3
+                }
+                val shortInfo = gridInfo()
+                val shortContentHeight = shortInfo.visibleItemsInfo.maxOf { it.offset.y + it.size.height } +
+                    shortInfo.beforeContentPadding + shortInfo.afterContentPadding
+                assertTrue("Short waterfall should wrap its content and insets",
+                    shortInfo.viewportSize.height in shortContentHeight..shortContentHeight + shortInfo.mainAxisItemSpacing)
+                scenario.onActivity { displayedItems.value = items }
                 awaitCondition("Waterfall did not measure at width=$viewportWidth, density=$scale") {
                     val info = gridInfo()
                     info.viewportSize.width == viewportWidth && info.totalItemsCount == items.size + 1 &&
@@ -382,7 +397,7 @@ class MediaPreviewSheetTest {
                                 title = stringResource(R.string.selective_download_title, 13, 13),
                                 startAction = {
                                     TopAppBarIconButton(
-                                        imageVector = MiuixIcons.Close,
+                                        imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
                                         contentDescription = stringResource(R.string.cancel),
                                         onClick = { show.value = false },
                                         modifier = Modifier.onGloballyPositioned { closeCoordinates.set(it) }
@@ -391,7 +406,7 @@ class MediaPreviewSheetTest {
                                 endAction = {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TopAppBarIconButton(
-                                            imageVector = MiuixIcons.Regular.SelectAll,
+                                            imageVector = remember { MiuixIcons.Symbol.SelectAll.toImageVector() },
                                             contentDescription = stringResource(R.string.download_select_all),
                                             onClick = {
                                                 selectedAll.set(true)
@@ -400,7 +415,7 @@ class MediaPreviewSheetTest {
                                             modifier = Modifier.onGloballyPositioned { selectAllCoordinates.set(it) }
                                         )
                                         TopAppBarIconButton(
-                                            imageVector = MiuixIcons.Regular.Download,
+                                            imageVector = remember { MiuixIcons.Symbol.Download.toImageVector() },
                                             contentDescription = stringResource(R.string.download_button),
                                             onClick = { saved.set(true) },
                                             modifier = Modifier.onGloballyPositioned { saveCoordinates.set(it) },
@@ -408,7 +423,7 @@ class MediaPreviewSheetTest {
                                         )
                                     }
                                 },
-                                visualContentOffset = { -scrollState.value.toFloat() },
+                                scrollOffset = { scrollState.value.toFloat() },
                                 onDismissFinished = { dismissed.set(true) }
                             ) { contentPadding ->
                                 Column(

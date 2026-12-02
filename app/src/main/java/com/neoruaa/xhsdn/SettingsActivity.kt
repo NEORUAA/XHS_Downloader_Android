@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -77,13 +77,14 @@ import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
 import com.neoruaa.xhsdn.ui.ActionIconButton
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
-import com.neoruaa.xhsdn.ui.TopAppBarIconButton
+import com.neoruaa.xhsdn.ui.TopAppBarBackButton
 import com.neoruaa.xhsdn.ui.MiuixSpinnerPreference
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import com.neoruaa.xhsdn.ui.groupedCardItems
 import com.neoruaa.xhsdn.ui.miuixBackdropSource
 import com.neoruaa.xhsdn.ui.miuixVerticalScrollEffects
+import com.neoruaa.xhsdn.ui.rememberContentUnderTopBar
 import com.neoruaa.xhsdn.ui.rememberMiuixTopBarBackdrop
 import com.neoruaa.xhsdn.ui.rememberWindowLayoutInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,9 +104,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBarState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -777,6 +778,8 @@ private fun SettingsScreen(
     val updateChecker = remember(context) { (context.applicationContext as XHSApplication).appContainer.updateChecker }
     val updateState by updateChecker.state.collectAsStateWithLifecycle()
     val scrollBehavior = top.yukonga.miuix.kmp.basic.MiuixScrollBehavior(state = topBarState)
+    val listState = rememberLazyListState()
+    val contentUnderTopBar by rememberContentUnderTopBar(listState, scrollBehavior)
     val windowLayoutInfo = rememberWindowLayoutInfo()
     val topBarBackdrop = rememberMiuixTopBarBackdrop()
     val downloadRows = buildList {
@@ -809,9 +812,9 @@ private fun SettingsScreen(
                 title = stringResource(R.string.settings),
                 isWideScreen = windowLayoutInfo.isWideScreen,
                 backdrop = topBarBackdrop,
+                isContentScrolled = contentUnderTopBar,
                 navigationIcon = {
-                    TopAppBarIconButton(
-                        imageVector = MiuixIcons.Back,
+                    TopAppBarBackButton(
                         contentDescription = stringResource(R.string.back),
                         onClick = onBack
                     )
@@ -827,10 +830,8 @@ private fun SettingsScreen(
                 .miuixBackdropSource(topBarBackdrop)
         ) {
             LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .miuixVerticalScrollEffects()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                state = listState,
+                modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior),
                 overscrollEffect = null,
                 contentPadding = PaddingValues(
                     start = windowLayoutInfo.contentStartPadding,
@@ -870,7 +871,7 @@ private fun SettingsScreen(
                                 onClick = onStorageLocationClick,
                                 endActions = {
                                     ActionIconButton(
-                                        imageVector = MiuixIcons.Refresh,
+                                        imageVector = remember { MiuixIcons.Symbol.Refresh.toImageVector() },
                                         contentDescription = stringResource(R.string.storage_location_reset),
                                         onClick = onResetStorageLocation
                                     )
@@ -985,7 +986,7 @@ private fun SettingsScreen(
                             keyboardActions = KeyboardActions(onDone = { }),
                             trailingIcon = {
                                 ActionIconButton(
-                                    imageVector = MiuixIcons.Refresh,
+                                    imageVector = remember { MiuixIcons.Symbol.Refresh.toImageVector() },
                                     contentDescription = stringResource(R.string.reset_template),
                                     onClick = onResetTemplate,
                                     modifier = Modifier.padding(end = 8.dp)
@@ -1054,7 +1055,7 @@ private fun SettingsScreen(
                             summary = stringResource(if (updateState.isChecking) R.string.update_checking else R.string.update_check_hint),
                             onClick = updateChecker::checkManually,
                             endActions = {
-                                ActionIconButton(MiuixIcons.Regular.Refresh, stringResource(R.string.settings_check_updates), updateChecker::checkManually)
+                                ActionIconButton(remember { MiuixIcons.Symbol.Refresh.toImageVector() }, stringResource(R.string.settings_check_updates), updateChecker::checkManually)
                             }
                         )
                         "github" -> BasicComponent(

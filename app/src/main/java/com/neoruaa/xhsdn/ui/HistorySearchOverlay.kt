@@ -3,7 +3,6 @@
 
 package com.neoruaa.xhsdn.ui
 
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -25,12 +24,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,16 +39,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -61,35 +62,40 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.kyant.capsule.ContinuousCapsule
-import com.neoruaa.xhsdn.R
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Search
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.neoruaa.xhsdn.R
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SearchClearButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val SEARCH_TOP_BAR_BLUR_RADIUS = 50f
+private val SearchOverlayProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.5f)
 
 // Map one second of spring motion onto the 400ms search transition.
 private val SearchModeEasing: Easing = run {
@@ -114,8 +120,9 @@ internal fun HistorySearchOverlay(
     onQueryChange: (String) -> Unit,
     onQueryClear: () -> Unit,
     onDismissRequest: () -> Unit,
+    state: LazyListState,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.(String) -> Unit,
+    content: @Composable ColumnScope.(String, Dp) -> Unit,
 ) {
     val label = stringResource(R.string.main_search_history)
     val windowLayout = rememberWindowLayoutInfo()
@@ -156,6 +163,29 @@ internal fun HistorySearchOverlay(
         onBackCompleted = onDismissRequest,
     )
     val colors = MiuixTheme.colorScheme
+    val blurEnabled = useMiuixOs4()
+    val backdrop = if (blurEnabled) rememberLayerBackdrop() else null
+    val resultTopPadding = with(density) { statusBarHeight.toDp() } + GlassSearchOverlayDefaults.BarHeight +
+        GlassSearchOverlayDefaults.VerticalPadding * 2
+    val glassThreshold = with(density) { (GlassSearchOverlayDefaults.VerticalPadding + 12.dp).toPx() }
+    val offset = remember(state) {
+        {
+            when {
+                state.layoutInfo.totalItemsCount == 0 -> 0f
+                state.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
+                else -> state.firstVisibleItemScrollOffset.toFloat()
+            }
+        }
+    }
+    val hasOverlap by remember(query, offset, glassThreshold) {
+        derivedStateOf { query.isNotBlank() && offset() > glassThreshold }
+    }
+    val material = GlassSearchOverlayDefaults.material()
+    val stroke = GlassSearchOverlayDefaults.stroke()
+    val shadow = GlassSearchOverlayDefaults.shadow()
+    val mutedColor = if (MiuixTheme.isDynamicColor) colors.onSurfaceVariantSummary else colors.disabledOnSurface
+    val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector() }
+    val closeIcon = remember { MiuixIcons.Symbol.Close1.toImageVector() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -172,23 +202,44 @@ internal fun HistorySearchOverlay(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .drawBehind { drawRect(colors.surface.copy(alpha = progress.value.coerceIn(0f, 1f))) }
                 .clickable(interactionSource = null, indication = null) { keyboard?.hide() },
         )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = progress.value }
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .imePadding(),
-        ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value }.imePadding()) {
+            Column(Modifier.fillMaxSize().miuixBackdropSource(backdrop).background(colors.surface)) {
+                content(query, resultTopPadding)
+            }
+            val ramp = with(density) { GlassTopAppBarDefaults.ProgressiveBlurRampDistance.toPx() }
+            val bandModifier = Modifier.fillMaxWidth()
+                .height(resultTopPadding + GlassSearchOverlayDefaults.ProgressiveBlurOverhang)
+                .graphicsLayer { alpha = if (query.isBlank()) 0f else (offset() / ramp).coerceIn(0f, 1f) }
+            if (backdrop != null) {
+                val blend = remember(colors.surface) { listOf(BlendColorEntry(colors.surface.copy(alpha = 0.3f))) }
+                val bandActive by remember(query, offset) { derivedStateOf { query.isNotBlank() && offset() > 0f } }
+                Box(bandModifier.progressiveTextureBlur(
+                    backdrop = backdrop,
+                    shape = RectangleShape,
+                    gradient = SearchOverlayProgressiveGradient,
+                    blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
+                    colors = BlurDefaults.blurColors(blendColors = blend),
+                    enabled = bandActive
+                ))
+            } else {
+                Box(bandModifier.background(Brush.verticalGradient(
+                    0f to colors.surface,
+                    0.82f to colors.surface.copy(alpha = 0.85f),
+                    1f to Color.Transparent
+                )))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(
-                        start = windowLayout.contentStartPadding + GlassTopAppBarDefaults.HorizontalPadding,
-                        end = windowLayout.contentEndPadding + GlassTopAppBarDefaults.HorizontalPadding,
-                        top = 4.dp,
-                        bottom = 4.dp,
+                        start = windowLayout.contentStartPadding + GlassSearchOverlayDefaults.HorizontalPadding,
+                        end = windowLayout.contentEndPadding + GlassSearchOverlayDefaults.HorizontalPadding,
+                        top = GlassSearchOverlayDefaults.VerticalPadding,
+                        bottom = GlassSearchOverlayDefaults.VerticalPadding,
                     )
                     .graphicsLayer { translationY = -statusBarHeight * (1f - progress.value) },
             ) {
@@ -214,32 +265,37 @@ internal fun HistorySearchOverlay(
                                 placeable.placeRelative(0, 0)
                             }
                         }
-                        .height(44.dp)
+                        .height(GlassSearchOverlayDefaults.BarHeight)
                         .focusRequester(focusRequester)
                         .semantics { contentDescription = label },
                     decorationBox = { field ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colors.surfaceContainerHigh, ContinuousCapsule)
-                                .clip(ContinuousCapsule)
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        CapsuleSurface(
+                            backdrop, expanded && hasOverlap, colors.surfaceContainerHigh, material, stroke, shadow,
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Icon(MiuixIcons.Glass.Search, contentDescription = null, modifier = Modifier.size(28.dp), tint = colors.disabledOnSurface)
-                            Box(Modifier.weight(1f)) {
-                                if (query.isEmpty()) Text(label, color = colors.disabledOnSurface,
-                                    style = MiuixTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                field()
-                            }
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = {
-                                    query = ""
-                                    onQueryClear()
-                                    focusRequester.requestFocus()
-                                }, modifier = Modifier.size(24.dp)) {
-                                    Icon(MiuixIcons.Glass.Close, contentDescription = stringResource(R.string.common_clear_search), modifier = Modifier.size(16.dp * (7f / 6f)), tint = colors.disabledOnSurface)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(searchIcon, contentDescription = null, modifier = Modifier.size(28.dp), tint = mutedColor)
+                                Box(Modifier.weight(1f)) {
+                                    if (query.isEmpty()) Text(label, color = mutedColor,
+                                        style = MiuixTheme.textStyles.body1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    field()
+                                }
+                                if (query.isNotEmpty()) {
+                                    SearchClearButton(
+                                        onClick = {
+                                            query = ""
+                                            onQueryClear()
+                                            focusRequester.requestFocus()
+                                        },
+                                        modifier = Modifier.size(24.dp),
+                                        contentDescription = stringResource(R.string.common_clear_search)
+                                    )
                                 }
                             }
                         }
@@ -255,78 +311,27 @@ internal fun HistorySearchOverlay(
                             scaleY = fraction
                             alpha = cancelAlpha.value
                             val blur = 50f * (1f - cancelAlpha.value)
-                            renderEffect = if (blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
+                            renderEffect = if (blurEnabled && blur > 0.5f) BlurEffect(blur, blur, TileMode.Decal) else null
                         },
                 ) {
-                    IconButton(
-                        onClick = onDismissRequest,
-                        enabled = expanded,
-                        modifier = Modifier.size(44.dp).background(colors.surfaceContainerHigh, ContinuousCapsule),
+                    CapsuleSurface(
+                        backdrop, expanded && hasOverlap, colors.surfaceContainerHigh, material, stroke, shadow,
+                        modifier = Modifier.size(GlassSearchOverlayDefaults.BarHeight)
                     ) {
-                        Icon(MiuixIcons.Glass.Close, contentDescription = stringResource(R.string.cancel), modifier = Modifier.size(28.dp), tint = colors.onSurface)
+                        IconButton(onClick = onDismissRequest, enabled = expanded, modifier = Modifier.fillMaxSize()) {
+                            Icon(closeIcon, contentDescription = stringResource(R.string.cancel), modifier = Modifier.size(28.dp), tint = colors.onSurface)
+                        }
                     }
-                }
-            }
-            content(query)
-        }
-    }
-}
-
-/** Shared page opacity keeps content and its sampled top-bar background in sync. */
-@Composable
-internal fun rememberHistorySearchBarAlpha(expanded: Boolean): State<Float> {
-    val transition = updateTransition(expanded, label = "glassSearchTopBarOpacity")
-    return transition.animateFloat(
-        transitionSpec = {
-            tween(150, easing = if (targetState) CubicBezierEasing(0f, 0f, 0.67f, 1f) else CubicBezierEasing(0.26f, 0f, 0.6f, 0.2f))
-        },
-        label = "glassSearchTopBarAlpha",
-    ) { if (it) 0f else 1f }
-}
-
-/** ActionBarView fades, shrinks to 0.9, and blurs while entering search mode. */
-@Composable
-internal fun Modifier.historySearchBarTransition(expanded: Boolean, barAlpha: () -> Float): Modifier {
-    val density = LocalDensity.current
-    val layerOutset = remember(density) {
-        val shadow = GlassShadows.Regular
-        val shadowOutset = ((shadow.radius + maxOf(abs(shadow.offsetX), abs(shadow.offsetY))) / GlassDefaults.SourceDensity).dp
-        // Keep a fixed halo for the shadows and maximum blur throughout the offscreen fade.
-        with(density) { shadowOutset.toPx() } + SEARCH_TOP_BAR_BLUR_RADIUS * 3f
-    }
-    val transition = updateTransition(expanded, label = "glassSearchTopBar")
-    val scale = transition.animateFloat(
-        transitionSpec = { tween(400, easing = SearchModeEasing) },
-        label = "glassSearchTopBarScale",
-    ) { if (it) 0.9f else 1f }
-    val blur = transition.animateFloat(
-        transitionSpec = { tween(if (targetState) 150 else 120, easing = LinearEasing) },
-        label = "glassSearchTopBarBlur",
-    ) { if (it) SEARCH_TOP_BAR_BLUR_RADIUS else 0f }
-    return drawWithCache {
-        val layer = obtainGraphicsLayer()
-        val halo = ceil(layerOutset).toInt()
-        val layerSize = IntSize(size.width.toInt() + halo * 2, size.height.toInt() + halo * 2)
-        onDrawWithContent {
-            val opacity = barAlpha().coerceIn(0f, 1f)
-            val currentScale = scale.value
-            val currentBlur = blur.value
-            if (opacity > 0f) {
-                if (opacity == 1f && currentScale == 1f && currentBlur == 0f) {
-                    drawContent()
-                } else {
-                    // Keep the halo in the recorded bounds: Skiko can replay nested layers with
-                    // LayerOutsets without applying their opacity or render effect.
-                    layer.record(density = this@drawWithCache, size = layerSize) {
-                        translate(halo.toFloat(), halo.toFloat()) { this@record.drawContent() }
-                    }
-                    layer.alpha = opacity
-                    layer.scaleX = currentScale
-                    layer.scaleY = currentScale
-                    layer.renderEffect = if (currentBlur > 0.5f) BlurEffect(currentBlur, currentBlur, TileMode.Decal) else null
-                    translate(-halo.toFloat(), -halo.toFloat()) { drawLayer(layer) }
                 }
             }
         }
     }
 }
+
+@Composable
+internal fun rememberHistorySearchBarAlpha(expanded: Boolean): State<Float> =
+    rememberGlassSearchBarAlpha(expanded)
+
+@Composable
+internal fun Modifier.historySearchBarTransition(expanded: Boolean, barAlpha: () -> Float): Modifier =
+    glassSearchBarTransition(expanded, blurEnabled = useMiuixOs4(), barAlpha = barAlpha)

@@ -1,7 +1,5 @@
 package com.neoruaa.xhsdn.ui
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,9 +11,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
-import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.isRenderEffectSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -29,8 +25,7 @@ internal data class MiuixComponentScope(
 internal val LocalMiuixComponentScope = staticCompositionLocalOf { MiuixComponentScope() }
 
 @Composable
-fun useMiuixOs4(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isRenderEffectSupported()
+fun useMiuixOs4(): Boolean = isRuntimeShaderSupported()
 
 /** Keeps popup rendering outside the page and scroll-content recordings. */
 @Composable
@@ -54,11 +49,7 @@ fun MiuixComponentHost(
 @Composable
 internal fun rememberMiuixBackdrop(enabled: Boolean): LayerBackdrop? {
     if (!enabled) return null
-    val surfaceColor = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
 }
 
 @Composable
@@ -86,7 +77,6 @@ fun MiuixSpinnerPreference(
             modifier = modifier,
             summary = summary,
             backdrop = scope.pageBackdrop,
-            visuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(isSystemInDarkTheme())),
             renderInRootScaffold = scope.popupInRootScaffold
         )
     } else {

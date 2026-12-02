@@ -9,7 +9,7 @@
 - 移除视频警告；每个链接独立任务，重复提交默认重新下载，智能跳过默认关闭。
 - 前台服务承载后台任务；中断后保留检查点，进程重启后由用户恢复。
 - 选择下载先解析与展示缩略图，提交后关闭抽屉，仅下载选中内容。
-- 优先使用 miuix Extended 操作图标；三套语言资源同步维护。
+- 优先使用 miuix Symbol 操作图标；三套语言资源同步维护。
 - 按模块验证、提交，不 push。
 
 ## 提交顺序与验收
@@ -57,7 +57,7 @@
 | 归档 | 保留默认 MediaStore 和自选存储；作者/笔记目录、作者 ID 对应备注、命名模板、发布时间写入（受存储提供方限制） | `data/storage/AndroidStorageSink.kt`、`domain/download/NoteOutput.kt` |
 | 记录 | 默认重复下载；智能跳过需记录匹配且文件仍可访问；TXT/Markdown 笔记信息与 JSON/CSV 下载记录导出 | `data/tasks/RecordExport.kt`、`domain/download/DownloadQueue.kt` |
 | 网络/会话 | 超时、重试、HTTP/SOCKS5 代理、媒体代理独立开关；WebView 登录态及主机隔离的手动 Cookie；凭据经 Android Keystore 加密存储 | `data/network/`、`feature/settings/DownloadSettingsRoute.kt` |
-| 历史/UI | 数据库搜索标题/作者/链接/正文/笔记 ID，初始 50 条，按需加载；待处理包含排队、解析、下载、待选和暂停；miuix 二级页、固定宽屏顶栏及 Extended 操作图标 | `data/tasks/TaskDao.kt`、`MainActivity.kt`、`ui/AdaptiveUi.kt` |
+| 历史/UI | 数据库搜索标题/作者/链接/正文/笔记 ID，初始 50 条，按需加载；待处理包含排队、解析、下载、待选和暂停；miuix 二级页、固定宽屏顶栏及 Symbol 操作图标 | `data/tasks/TaskDao.kt`、`MainActivity.kt`、`ui/AdaptiveUi.kt` |
 
 上述路径均相对于 `app/src/main/java/com/neoruaa/xhsdn/`。所有新增用户文案维护英文、简体、繁体三套资源。
 

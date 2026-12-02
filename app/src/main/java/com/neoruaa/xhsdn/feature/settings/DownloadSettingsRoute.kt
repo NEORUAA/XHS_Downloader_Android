@@ -6,11 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,11 +30,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.*
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.FileDownloads
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -49,6 +49,8 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
     val scope = rememberCoroutineScope()
     val layout = rememberWindowLayoutInfo()
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    val listState = rememberLazyListState()
+    val contentUnderTopBar by rememberContentUnderTopBar(listState, scrollBehavior)
     val backdrop = rememberMiuixTopBarBackdrop()
     var edit by rememberSaveable { mutableStateOf<String?>(null) }
     var showEdit by rememberSaveable { mutableStateOf(false) }
@@ -101,9 +103,9 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
         contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
         topBar = { AdaptiveTopAppBar(stringResource(title), layout.isWideScreen, backdrop = backdrop,
             scrollBehavior = scrollBehavior,
+            isContentScrolled = contentUnderTopBar,
             navigationIcon = {
-                TopAppBarIconButton(
-                    imageVector = MiuixIcons.Back,
+                TopAppBarBackButton(
                     contentDescription = stringResource(R.string.back_content_description),
                     onClick = onBack
                 )
@@ -116,8 +118,8 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
                 .miuixBackdropSource(backdrop)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
-                    .miuixVerticalScrollEffects().nestedScroll(scrollBehavior.nestedScrollConnection),
+                state = listState,
+                modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior),
                 overscrollEffect = null,
                 contentPadding = PaddingValues(start = layout.contentStartPadding, end = layout.contentEndPadding, top = padding.calculateTopPadding())
             ) {
@@ -151,9 +153,9 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
                         }
                         "publish_time" -> OptionSwitch(R.string.settings_publish_time, R.string.settings_publish_time_hint, options.writePublishTime) { update { it.copy(writePublishTime = !it.writePublishTime) } }
                         "export_json" -> BasicComponent(title = stringResource(R.string.settings_export_json), summary = stringResource(R.string.settings_export_hint), onClick = { exportJson.launch("xhs-download-records.json") },
-                            endActions = { ActionIconButton(MiuixIcons.Regular.FileDownloads, stringResource(R.string.settings_export_json), { exportJson.launch("xhs-download-records.json") }) })
+                            endActions = { ActionIconButton(remember { MiuixIcons.Symbol.FileDownloads.toImageVector() }, stringResource(R.string.settings_export_json), { exportJson.launch("xhs-download-records.json") }) })
                         "export_csv" -> BasicComponent(title = stringResource(R.string.settings_export_csv), onClick = { exportCsv.launch("xhs-download-records.csv") },
-                            endActions = { ActionIconButton(MiuixIcons.Regular.FileDownloads, stringResource(R.string.settings_export_csv), { exportCsv.launch("xhs-download-records.csv") }) })
+                            endActions = { ActionIconButton(remember { MiuixIcons.Symbol.FileDownloads.toImageVector() }, stringResource(R.string.settings_export_csv), { exportCsv.launch("xhs-download-records.csv") }) })
                         "timeout", "retries" -> ArrowPreference(title = stringResource(if (row == "timeout") R.string.settings_timeout else R.string.settings_retries),
                             summary = (if (row == "timeout") options.timeoutSeconds else options.maxRetries).toString(),
                             onClick = { openEditor(row, (if (row == "timeout") options.timeoutSeconds else options.maxRetries).toString()) })
@@ -161,7 +163,7 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
                         "proxy_media" -> OptionSwitch(R.string.settings_proxy_media, checked = options.proxyDownload) { update { it.copy(proxyDownload = !it.proxyDownload) } }
                         "web_session" -> OptionSwitch(R.string.settings_web_session, checked = options.useWebSession) { update { it.copy(useWebSession = !it.useWebSession) } }
                         "login" -> BasicComponent(title = stringResource(R.string.settings_open_login), onClick = onOpenBrowser,
-                            endActions = { ActionIconButton(MiuixIcons.Regular.Link, stringResource(R.string.settings_open_login), onOpenBrowser) })
+                            endActions = { ActionIconButton(remember { MiuixIcons.Symbol.Link.toImageVector() }, stringResource(R.string.settings_open_login), onOpenBrowser) })
                         else -> if (row.startsWith("cookie:")) {
                             val host = row.substringAfter(':')
                             ArrowPreference(title = stringResource(R.string.settings_cookie, host),
@@ -216,7 +218,7 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
                     visualTransformation = if (cookie) PasswordVisualTransformation() else VisualTransformation.None,
                     trailingIcon = {
                         ActionIconButton(
-                            imageVector = MiuixIcons.Regular.Refresh,
+                            imageVector = remember { MiuixIcons.Symbol.Refresh.toImageVector() },
                             contentDescription = stringResource(R.string.common_reset_input),
                             onClick = { input = initialInput },
                             modifier = Modifier.padding(end = 8.dp)

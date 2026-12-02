@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
-import com.neoruaa.xhsdn.ui.TopAppBarIconButton
+import com.neoruaa.xhsdn.ui.TopAppBarBackButton
 import com.neoruaa.xhsdn.ui.miuixBackdropSource
 import com.neoruaa.xhsdn.ui.rememberMiuixTopBarBackdrop
 import com.neoruaa.xhsdn.ui.rememberWindowLayoutInfo
@@ -72,8 +72,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -235,8 +233,7 @@ private fun WebViewScreen(
                 isWideScreen = windowLayoutInfo.isWideScreen,
                 backdrop = topBarBackdrop,
                 navigationIcon = {
-                    TopAppBarIconButton(
-                        imageVector = MiuixIcons.Back,
+                    TopAppBarBackButton(
                         contentDescription = stringResource(R.string.back_content_description),
                         onClick = onBack
                     )

@@ -1,6 +1,5 @@
 package com.neoruaa.xhsdn.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,11 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -51,18 +46,12 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
-import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.glass.glassBottomSheetSurface
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
-import top.yukonga.miuix.kmp.layout.BottomSheetSurfaceScope
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.drawEdgeStroke
-import top.yukonga.miuix.kmp.material.drawGlassMask
-import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
 import top.yukonga.miuix.kmp.window.WindowDialog
@@ -163,76 +152,59 @@ fun MiuixBottomSheet(
     startAction: @Composable (() -> Unit)? = null,
     endAction: @Composable (() -> Unit)? = null,
     onDismissFinished: () -> Unit = {},
-    visualContentOffset: (() -> Float)? = null,
+    scrollOffset: (() -> Float)? = null,
     content: @Composable (PaddingValues) -> Unit
 ) {
     val scope = LocalMiuixComponentScope.current
-    val cornerRadius = BottomSheetDefaults.insideMargin.width + GlassTopAppBarDefaults.ButtonSize / 2
-    var sheetCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val panelModifier = modifier.onGloballyPositioned { sheetCoordinates = it }
+    val horizontalPadding = BottomSheetDefaults.insideMargin.width
+    val buttonSize = GlassBottomSheetDefaults.ButtonSize
+    val cornerRadius = horizontalPadding + buttonSize / 2
     if (scope.useOs4) {
         val backdrop = LocalOverlayBackdrop.current ?: scope.pageBackdrop
         val sheetBackdrop = rememberLayerBackdrop()
         val nestedBackdrop = rememberOverlayBackdrop(backdrop, sheetBackdrop)
-        var surfaceScope by remember { mutableStateOf<BottomSheetSurfaceScope?>(null) }
-        val nativeSurface = glassBottomSheetSurface(backdrop)
-        val contentSurface = glassBottomSheetSurface(backdrop, stroke = null)
-        val shape = remember(cornerRadius) {
-            GlassShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = 0.dp, bottomStart = 0.dp)
-        }
-        val stroke = GlassBottomSheetDefaults.stroke()
-        // Keep native sheet mechanics, with the glass base inside the header's recording source.
-        OverlayBottomSheet(
+        GlassBottomSheet(
             show = show,
             onDismissRequest = onDismissRequest,
-            modifier = panelModifier.layerBackdrop(sheetBackdrop),
-            title = null,
+            modifier = modifier.layerBackdrop(sheetBackdrop),
+            backdrop = backdrop,
+            progressiveBlur = true,
+            scrollOffset = scrollOffset,
             cornerRadius = cornerRadius,
             allowDismiss = allowDismiss,
-            insideMargin = DpSize(0.dp, 0.dp),
-            backgroundColor = GlassBottomSheetDefaults.containerColor(),
-            dimColor = GlassBottomSheetDefaults.ScrimColor,
-            surface = {
-                if (isOverscroll) {
-                    nativeSurface()
-                } else {
-                    val currentScope = this
-                    SideEffect { surfaceScope = currentScope }
-                    Modifier.graphicsLayer {
-                        this.shape = shape
-                        clip = true
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }.drawWithContent {
-                        drawContent()
-                        drawEdgeStroke(shape, stroke)
-                        drawGlassMask(shape)
-                    }
-                }
-            },
-            renderInRootScaffold = true,
-            onDismissFinished = onDismissFinished
-        ) {
+            insideMargin = DpSize.Zero,
+            onDismissFinished = onDismissFinished,
+            headerBottomContent = {
+                // The native 24.dp drag handle supplies the top inset for this concentric row.
+                FixedSmallTopAppBar(
+                    title = title.orEmpty(),
+                    modifier = Modifier.consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                    color = Color.Transparent,
+                    navigationIconPadding = horizontalPadding,
+                    actionIconPadding = horizontalPadding,
+                    centerHeight = buttonSize,
+                    navigationIcon = { startAction?.invoke() },
+                    actions = { endAction?.invoke() }
+                )
+            }
+        ) { innerPadding ->
             CompositionLocalProvider(LocalOverlayBackdrop provides nestedBackdrop) {
-                MiuixSheetContent(
-                    title = title,
-                    startAction = startAction,
-                    endAction = endAction,
-                    surface = {
-                        surfaceScope?.let { with(it) { contentSurface() } }
-                            ?: Modifier.background(GlassBottomSheetDefaults.containerColor())
-                    },
-                    cornerRadius = cornerRadius,
-                    sheetCoordinates = sheetCoordinates,
-                    visualContentOffset = visualContentOffset,
-                    content = content
+                content(
+                    PaddingValues(
+                        start = horizontalPadding,
+                        top = innerPadding.calculateTopPadding(),
+                        end = horizontalPadding,
+                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                    )
                 )
             }
         }
     } else {
+        var sheetCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
         WindowBottomSheet(
             show = show,
             onDismissRequest = onDismissRequest,
-            modifier = panelModifier,
+            modifier = modifier.onGloballyPositioned { sheetCoordinates = it },
             title = null,
             cornerRadius = cornerRadius,
             allowDismiss = allowDismiss,
@@ -240,14 +212,12 @@ fun MiuixBottomSheet(
             backgroundColor = MiuixTheme.colorScheme.surface,
             onDismissFinished = onDismissFinished
         ) {
-            MiuixSheetContent(
+            WindowSheetContent(
                 title = title,
                 startAction = startAction,
                 endAction = endAction,
-                surface = { Modifier.background(MiuixTheme.colorScheme.surface) },
                 cornerRadius = cornerRadius,
                 sheetCoordinates = sheetCoordinates,
-                visualContentOffset = visualContentOffset,
                 content = content
             )
         }
@@ -256,78 +226,58 @@ fun MiuixBottomSheet(
 
 /** Measures the fixed header first, then lets the scroll viewport extend underneath it. */
 @Composable
-private fun MiuixSheetContent(
+private fun WindowSheetContent(
     title: String?,
     startAction: @Composable (() -> Unit)?,
     endAction: @Composable (() -> Unit)?,
-    surface: @Composable () -> Modifier,
     cornerRadius: Dp,
     sheetCoordinates: LayoutCoordinates?,
-    visualContentOffset: (() -> Float)?,
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val scope = LocalMiuixComponentScope.current
-    val windowLayout = rememberWindowLayoutInfo()
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
     var reservedChromeHeight by remember { mutableIntStateOf(0) }
-    val contentBackdrop = if (scope.useOs4) rememberLayerBackdrop() else null
-    val sheetScope = remember(scope, contentBackdrop) { scope.copy(contentBackdrop = contentBackdrop) }
 
-    CompositionLocalProvider(LocalMiuixComponentScope provides sheetScope) {
-        SubcomposeLayout(
-            modifier = modifier.fillMaxWidth()
-                // Render the body base beneath the native, independently animated drag handle.
-                .zIndex(-1f)
-                .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                .onGloballyPositioned { coordinates ->
-                    if (sheetCoordinates?.isAttached == true) {
-                        reservedChromeHeight = sheetCoordinates.localPositionOf(coordinates, Offset.Zero)
-                            .y.toInt().coerceAtLeast(0)
-                    }
+    SubcomposeLayout(
+        modifier = modifier.fillMaxWidth()
+            // Keep the native drag handle above the scrolling content.
+            .zIndex(-1f)
+            .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+            .onGloballyPositioned { coordinates ->
+                if (sheetCoordinates?.isAttached == true) {
+                    reservedChromeHeight = sheetCoordinates.localPositionOf(coordinates, Offset.Zero)
+                        .y.toInt().coerceAtLeast(0)
                 }
-        ) { constraints ->
-            // Reuse native chrome space while keeping the full scroll viewport and hit targets.
-            val maxHeight = if (constraints.hasBoundedHeight) {
-                constraints.maxHeight + reservedChromeHeight
-            } else constraints.maxHeight
-            val childConstraints = constraints.copy(minHeight = 0, maxHeight = maxHeight)
-            val header = subcompose("sheet_header") {
-                AdaptiveTopAppBar(
-                    title = title.orEmpty(),
-                    isWideScreen = windowLayout.isWideScreen,
-                    compact = true,
-                    defaultWindowInsetsPadding = false,
-                    backdrop = contentBackdrop,
-                    visualContentOffset = visualContentOffset,
-                    horizontalPadding = BottomSheetDefaults.insideMargin.width,
-                    contentModifier = Modifier.padding(
-                        top = cornerRadius - TopAppBarDefaults.SmallTopAppBarCenterHeight / 2
-                    ),
-                    navigationIcon = { startAction?.invoke() },
-                    actions = { endAction?.invoke() }
-                )
-            }.single().measure(childConstraints)
-            val contentPadding = PaddingValues(
-                start = BottomSheetDefaults.insideMargin.width,
-                top = header.height.toDp(),
-                end = BottomSheetDefaults.insideMargin.width,
-                bottom = bottomPadding
-            )
-            val body = subcompose("sheet_body") {
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        .miuixBackdropSource(contentBackdrop)
-                ) {
-                    Box(Modifier.matchParentSize().then(surface()))
-                    content(contentPadding)
-                }
-            }.single().measure(childConstraints)
-            val height = (maxOf(header.height, body.height) - reservedChromeHeight).coerceAtLeast(0)
-            layout(constraints.maxWidth, height) {
-                body.placeRelative(0, -reservedChromeHeight)
-                header.placeRelative(0, -reservedChromeHeight)
             }
+    ) { constraints ->
+        // Reuse native chrome space while keeping the full scroll viewport and hit targets.
+        val maxHeight = if (constraints.hasBoundedHeight) {
+            constraints.maxHeight + reservedChromeHeight
+        } else constraints.maxHeight
+        val childConstraints = constraints.copy(minHeight = 0, maxHeight = maxHeight)
+        val header = subcompose("sheet_header") {
+            FixedSmallTopAppBar(
+                title = title.orEmpty(),
+                modifier = Modifier.padding(top = cornerRadius - TopAppBarDefaults.SmallTopAppBarCenterHeight / 2),
+                navigationIconPadding = BottomSheetDefaults.insideMargin.width,
+                actionIconPadding = BottomSheetDefaults.insideMargin.width,
+                navigationIcon = { startAction?.invoke() },
+                actions = { endAction?.invoke() }
+            )
+        }.single().measure(childConstraints)
+        val contentPadding = PaddingValues(
+            start = BottomSheetDefaults.insideMargin.width,
+            top = header.height.toDp(),
+            end = BottomSheetDefaults.insideMargin.width,
+            bottom = bottomPadding
+        )
+        val body = subcompose("sheet_body") {
+            Box(Modifier.fillMaxWidth()) { content(contentPadding) }
+        }.single().measure(childConstraints)
+        val height = (maxOf(header.height, body.height) - reservedChromeHeight).coerceAtLeast(0)
+        layout(constraints.maxWidth, height) {
+            body.placeRelative(0, -reservedChromeHeight)
+            header.placeRelative(0, -reservedChromeHeight)
         }
     }
 }

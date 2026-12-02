@@ -28,7 +28,7 @@
 ## 实现约束
 
 - 遵循现有 Kotlin、Compose、ViewModel、数据层和 miuix 组织方式，优先复用仓库已有组件与依赖。
-- miuix 当前使用 `0.9.4-d8efe187-SNAPSHOT`，相关模块统一版本。快照从 `settings.gradle` 配置的 GitHub Packages 仓库解析，凭据使用仓库外的 `gpr.user` / `gpr.key` 或环境变量 `GITHUB_ACTOR` / `GITHUB_TOKEN`，不得写入仓库。升级时核对实际发布的快照及 API，并同步维护本节。新版 miuix-nav 的内联 API 使用 JVM 21，Java 与 Kotlin 编译目标保持 21。
+- miuix 当前使用 `0.9.5-593e74a4-SNAPSHOT`，相关模块统一版本。与此快照配套的 Compose 为 `1.13.0-rc01`，编译 SDK 为 37.2。`settings.gradle` 优先读取本地 Maven 中的同版本产物，并将本地仓库范围限定为 `top.yukonga.miuix.kmp`。远端快照使用 GitHub Packages，凭据使用仓库外的 `gpr.user` / `gpr.key` 或环境变量 `GITHUB_ACTOR` / `GITHUB_TOKEN`，令牌需要 `read:packages` 权限，不得写入仓库。Android Studio 与普通 Gradle 命令共用该配置。升级时核对实际发布的快照及 API，并同步维护本节。新版 miuix-nav 的内联 API 使用 JVM 21，Java 与 Kotlin 编译目标保持 21。
 - UI 变更必须遵循下方 UI 规范：二级页顶栏适配手机与宽屏，长列表保持 Lazy item 粒度，复杂多行卡片拆成独立的 Lazy item 并拼接为连续卡片。
 - 文档中引用实现时，必须先核对当前仓库；已有实现使用 `app/src/main/java/com/neoruaa/xhsdn/` 下的真实路径，不存在的组件改写为行为要求，不得保留其他工程的包名或创建无关空壳组件。
 - 下方 UI 规范已按当前项目结构调整；后续若目录或组件迁移，应同步更新引用，但不得擅自放宽行为与性能约束。
@@ -41,27 +41,28 @@
 
 - 根据改动范围执行最小但充分的验证。至少运行 `git diff --check`；Kotlin/Compose 改动优先运行 `./gradlew :app:compileDebugKotlin`，逻辑改动再运行相关测试。
 - 涉及交互、布局、权限、文件保存或系统 Intent 的变更，应在可用的模拟器或真机上验证对应流程；无法运行时必须明确说明未验证项，不得推测为通过。
+- 不得自行启动无头 AVD。用户指定安装到实机并亲自验收时，只覆盖安装并核对包信息，界面验收留给用户。
 - 最终报告应包含：修改文件、关键行为变化、实际执行的验证命令及结果、尚未验证的风险。未经当前请求授权，不附带执行 Git 写操作。
 
 ## UI 规范
 
-- UI 统一采用 miuix OS4 风格，以 miuix demo 的 Glass Component 页为材质和交互标准。通过共享能力判断在 Android 13（API 33）及以上且 `isRenderEffectSupported()` 可用时启用 OS4，低版本或效果不可用时自动使用标准 miuix，保持 `minSdk 24`。
-- **共享组件** 复用 `app/src/main/java/com/neoruaa/xhsdn/ui/` 下的 `MiuixComponents.kt`、`MiuixOverlays.kt`、`AdaptiveUi.kt` 和 `MiuixEffects.kt`，集中维护组件作用域、能力判断、顶栏、图标按钮、下拉选择和 backdrop，弹层复用同目录下的 `MiuixDialog`、`MiuixBottomSheet` 与 `MiuixDialogButton`。`isRenderEffectSupported` 使用新版 `top.yukonga.miuix.kmp.material` API。
+- UI 统一采用 miuix OS4 风格，以 miuix demo 的 Glass Component 页为材质和交互标准。通过共享能力判断在 Android 13（API 33）及以上且 `isRuntimeShaderSupported()` 可用时启用 OS4，低版本或效果不可用时自动使用标准 miuix，保持 `minSdk 24`。
+- **共享组件** 复用 `app/src/main/java/com/neoruaa/xhsdn/ui/` 下的 `MiuixComponents.kt`、`MiuixOverlays.kt`、`AdaptiveUi.kt` 和 `MiuixEffects.kt`，集中维护组件作用域、能力判断、顶栏、图标按钮、下拉选择和 backdrop，弹层复用同目录下的 `MiuixDialog`、`MiuixBottomSheet` 与 `MiuixDialogButton`。`isRuntimeShaderSupported` 使用新版 `top.yukonga.miuix.kmp.material` API。
 - **组件选择** OS4 顶栏使用 `GlassTopAppBar`，顶栏操作使用 `GlassIconButton`，选项使用 `GlassDropdownPreference`，图标菜单使用 `GlassIconDropdownMenu`，长按菜单使用 `GlassPopup`。普通卡片、开关、表单与内容按钮继续使用 miuix `Card`、`SwitchPreference`、`TextField` 和 `TextButton`。
-- **Glass 弹层** 通过共享封装使用原生 `GlassDialog`、`GlassDialogButton` 及 Glass BottomSheet 材质与交互。`MiuixBottomSheet` 复用 `GlassBottomSheet` 所用的 `OverlayBottomSheet` 与 `glassBottomSheetSurface`，将原生玻璃底层放入正文采样容器，顶栏独立覆盖其上。对话框使用 `MiuixDialog`，弹层底部操作使用 `MiuixDialogButton`。Android 13 以下或效果不可用时，封装自动回退到 `WindowDialog`、`WindowBottomSheet` 与标准 miuix 按钮。
+- **Glass 弹层** `MiuixDialog`、`MiuixDialogButton` 和 `MiuixBottomSheet` 分别封装原生 `GlassDialog`、`GlassDialogButton` 和 `GlassBottomSheet`。低版本使用 `WindowDialog`、`WindowBottomSheet` 与标准 miuix 按钮。
   - 弹层内容容器保持透明，让内容直接显示在 Glass 材质上。内容中的普通卡片和操作按钮保持扁平 miuix 样式。
   - 弹层通过根 Scaffold 的 popup host 展示，页面 backdrop 采样排除弹层，关闭动画完成后执行 `onDismissFinished`，保留删除、清理状态等回调的时序。独立测试组合也使用 `MiuixComponentHost`。
 - **胶囊形控件** 搜索框、筛选标签等胶囊轮廓统一使用现有 Capsule 依赖的 `com.kyant.capsule.ContinuousCapsule`，背景、裁剪、边框与阴影使用同一 shape。筛选栏复用 `ui/CapsuleTabRow.kt`，按照 miuix demo Icon 页的连体分段 tabs 组织轨道和滑动指示器，沿用 miuix 配色、交互和 Glass 材质，矩形材质底层统一由 Capsule 裁出连续轮廓。新增胶囊控件遵循相同实现。
-- **首页搜索** 顶栏使用搜索图标入口，复用 `ui/HistorySearchOverlay.kt`，输入框、圆形关闭按钮、焦点、IME 和过渡行为按照 miuix demo Icon 页实现。打开与关闭时清空查询，关闭或返回时恢复普通首页。搜索层显示期间清除底层页面的交互语义，搜索结果与普通列表分别持有滚动状态。
+- **首页搜索** 顶栏使用搜索图标入口，复用 `ui/HistorySearchOverlay.kt`，输入框、圆形关闭按钮、焦点、IME 和过渡行为按照 miuix demo Icon 页实现。打开与关闭时清空查询，关闭或返回时恢复普通首页。搜索层显示期间清除底层页面的交互语义，搜索结果与普通列表分别持有滚动状态。结果列表的内部顶部留白包含系统栏与搜索栏高度，结果滚到搜索栏下方时显示渐进模糊和玻璃材质。
 - **历史卡片长按菜单** 使用当前触点的窗口坐标作为点状 anchor，由原生菜单处理窗口边缘避让与上下翻转。触点观察保持不消费事件，保留卡片点击、滚动、子项操作和长按触感。无障碍长按使用卡片中心作为 anchor。
-- **Sheet 顶栏与滚动** 使用与页面相同的 `AdaptiveTopAppBar` 紧凑模式及 action 封装。`MiuixBottomSheet` 的内容 API 接收 `PaddingValues`，正文容器占满面板可用视口，使用一个自身持有的滚动容器，将测量所得顶栏高度、横向间距及导航栏安全区作为滚动容器内部 padding。顶栏保持固定，滚动内容可经过其下方。
-  - 共享 sheet 外壳提供 `visualContentOffset` 接收正文滚动位置，顶栏采样 sheet 自身的内容 backdrop，避免采样自身。嵌入式顶栏消费顶部系统栏 inset，横向 inset 交由 sheet 外壳处理。选择媒体瀑布流直接作为占满视口的滚动容器，移除固定高度限制与外层纵向滚动。
+- **Sheet 顶栏与滚动** OS4 使用 `GlassBottomSheet(progressiveBlur = true)` 的 `headerBottomContent` 放置紧凑标题行，操作按钮复用页面的 `TopAppBarIconButton`。`MiuixBottomSheet` 的内容 API 接收 `PaddingValues`，面板按内容测量高度并以可用视口为上限。正文使用一个自身持有的滚动容器，将测量所得顶栏高度、横向间距及导航栏安全区作为滚动容器内部 padding。顶栏保持固定，滚动内容可经过其下方。
+  - 共享 sheet 外壳通过 `scrollOffset` 接收正文的正向滚动距离（像素）。使用库提供的 `innerPadding` 和导航栏安全区作为滚动容器的内容留白。选择媒体瀑布流独占面板视口。
   - 选择媒体标题将页名与所选 / 总数合并为一个本地化标题。左侧为关闭，右侧依次为全选和下载，两个右侧按钮使用 `8.dp` 间距，全选切换全选与清空，下载按当前选择状态启用。
   - 紧凑顶栏标题先按窗口几何中心定位，空间拥挤时再将标题整体钳制到左右操作之间。标题使用自动缩放，左右 padding 与右侧操作按钮间距统一为 `8.dp`，保证标题文字与按钮之间保留相同间距。
-  - 渐进模糊与 action 统一采样已经渲染的原生 sheet 玻璃底层及正文，底层使用原生 surface scope 的动画 scrim。顶栏保持在该录制区域外，禁止在正文采样中直接重放外部页面或填入不同的表面色。按钮阴影由 sheet 外轮廓统一裁剪，紧凑顶栏保持无矩形裁剪。
+  - 由原生 Sheet 录制面板玻璃底层与正文，渐进模糊和 header action 共享该采样。标题和按钮置于录制区之外，阴影由面板外轮廓裁剪。
   - OS4 顶栏按钮与面板顶部圆角保持同心，顶部与横向的可见留白统一按 `R - r` 计算，并与正文 `BottomSheetDefaults.insideMargin.width` 对齐。当前留白为 `24.dp`、圆形按钮半径 `r = 22.dp`，面板顶部圆角使用 `R = 24.dp + 22.dp = 46.dp`，两侧按钮中心距对应面板边缘均为 `46.dp`。
-  - 按实际测量高度回收原生拖动条与标题区的预留空隙，释放后的区域纳入共享顶栏和内容视口的测量及触摸范围。顶栏、按钮和滚动内容使用一致的布局坐标，保证圆角对齐、指针命中与滚动区域一致。
-- **返回与操作按钮** 通过 `AdaptiveUi.kt` 的共享按钮封装接入。OS4 返回图标使用 `MiuixIcons.Glass.ChevronBackward`，标准 miuix 使用 `MiuixIcons.Back`。Glass 顶栏按钮沿用库的圆形尺寸和材质，卡片内及普通内容操作统一使用扁平 `IconButton`，通过 `ActionIconButton` 封装，使用常规图标、`minHeight/minWidth = 35.dp` 与 `secondaryContainer` 背景。禁用操作保留禁用语义并阻止点击。OS4 顶栏按钮禁用时沿用同一 Glass 材质、backdrop、44.dp 按钮和 24.dp 图标尺寸，保持位置与布局一致。
+  - OS4 使用原生拖动条预留的顶部留白。标准 miuix 回退按实际测量高度回收标题与拖动条占位，保持触控范围与视觉位置一致。
+- **返回与操作按钮** 图标取自 `miuix-icons-symbol` 的 `MiuixIcons.Symbol`，按需使用 `rememberSymbolPainter` 或缓存转换后的 ImageVector。二级页通过 `TopAppBarBackButton` 提供与阅读方向一致的返回箭头。页面 Glass 操作使用 28.dp 图标，Sheet 使用 24.dp 图标。44.dp 玻璃按钮禁用时保持相同材质、位置与禁用语义。普通内容和卡片内操作通过扁平 `ActionIconButton` 展示，尺寸与背景沿用 35.dp 和 `secondaryContainer`。
 - 当前项目没有底部导航。未来新增时使用与目的地语义匹配的图标，OS4 使用对应 Glass 导航控件，避免与导航展开按钮混淆。
 - miuix 组件直接使用其内置圆角与 Glass 形状。自定义形状继续使用 `top.yukonga.miuix.kmp.squircle.*`，依照内容和性能选择 modifier。
   - 非点击纯色背景且内容不溢出时使用 `squircleBackground(color, radius)`，保留无 offscreen layer 的路径，避免额外 clip。
@@ -69,7 +70,7 @@
   - 可点击元素使用 `squircleSurface(color, radius)` + `.clickable {}`，保证涟漪裁进圆角。条件可点击时按 `isSelectable` 退化为 `squircleBackground`。
   - 3dp 小徽章保持 `clip(RoundedCornerShape(3.dp))`，文字使用 9.sp Bold Monospace。
 - **页面骨架** 列表页面使用 miuix `Scaffold` + 共享 `AdaptiveTopAppBar(scrollBehavior)` + `LazyColumn`。媒体详情可按内容使用 `LazyVerticalStaggeredGrid`，WebView 页面可使用固定操作区 + 可伸缩内容区。
-  - Lazy 容器加 `.nestedScroll(scrollBehavior.nestedScrollConnection)`，触底触感与 overscroll 使用现有 `miuixVerticalScrollEffects()`。
+  - 有顶栏的 Lazy 容器使用 `miuixVerticalScrollEffects(scrollBehavior)`，由共享封装依次处理触底触感、overscroll 和 nested scroll。列表与网格通过 `rememberContentUnderTopBar` 驱动顶栏材质。
   - `contentPadding` 的纵向只设置 `top = innerPadding.calculateTopPadding()`，横向按统一宽屏与安全区规则处理。
   - 首项为 Card / 表单时添加 `item { Spacer(Modifier.height(12.dp)) }`，以 `SmallTitle` 或自带上边距的标题 / 提示开头时省略。
   - 末尾统一 `item { Spacer(Modifier.height(24.dp).navigationBarsPadding()) }`。
@@ -78,13 +79,12 @@
 - **Glass 材质与 backdrop** 使用 `MiuixComponentHost` 提供根 popup host 和组件作用域。根 popup host 位于页面与滚动内容的采样层外，防止弹层采样自身。
   - 页面 backdrop 用于下拉菜单和 popup，内容 backdrop 用于顶栏与标签栏，分别维护采样状态。独立 Activity 使用独立 host，无关页面之间避免共享采样。
   - 内容采样容器保持固定视口，将 overscroll 放在其内部。页面采样覆盖页面本体并排除根 popup host。行内 Glass 菜单的 `menuBackdrop` 录制区域位于菜单节点之外，避免自采样。
-  - 手机上使用原生 `GlassTopAppBar(progressiveBlur = true)`，渐进模糊范围随包含 tabs 的 `bottomContent` 一起适配。宽屏固定小顶栏按实际前景高度测量模糊区域，覆盖顶栏与 tabs。顶栏按钮沿用对应 Glass 材质与采样，避免重复叠加 underlay。
+  - 手机与宽屏共用原生 `GlassTopAppBar(progressiveBlur = true, expandable = !isWideScreen)`。顶栏包含 tabs 的实测高度决定模糊范围，`isContentScrolled` 与 tabs 的材质切换共用列表状态。
   - 搜索和顶栏状态切换保持同一背景策略。材质不可用时使用 `MiuixTheme.colorScheme.surface` 作为背景。
   - 选择项优先复用 `MiuixSpinnerPreference`，保持所选值、回调与标准 miuix 回退行为一致。菜单通过库的 anchor API 与触发控件对齐。
 - **导航与宽屏** 页面路由集中于 `MainActivity.kt` 的 miuix-nav 与 `ui/navigation/AppRoute.kt`，保留的独立 Activity 入口应使用相同 UI 封装和行为。
   - 宽屏判断统一使用 `rememberWindowLayoutInfo()`，窗口宽 ≥ 600dp 时采用宽屏布局。同一页面保持一个判断来源，避免界面缩放或 density 变化引发不一致。
-  - 顶栏统一使用 `AdaptiveTopAppBar`，手机保留可折叠大标题，宽屏保持固定小顶栏。OS4 使用 Glass 实现，标准 miuix 使用对应配色与 `TopAppBar`，固定小顶栏以库的 `SmallTopAppBar` 布局为标准。
-  - 当前快照的小顶栏遗漏 action 的放置，共享封装在 `AdaptiveUi.kt` 中以四槽布局补齐，沿用库的高度、inset 和标题宽度规则。升级快照时核对该问题及本地适配。
+  - 顶栏统一使用 `AdaptiveTopAppBar`，通过原生 Glass 或标准 `TopAppBar` 的 `expandable` 切换手机大标题与宽屏固定标题，action 置于库提供的对应插槽。
   - 固定小顶栏切回手机大标题时，按原生实际测量的折叠范围恢复状态。内容已滚动时恢复折叠，内容位于顶部时展开，覆盖初始宽屏与保存状态恢复。
   - 主页面与列表型二级页的 Lazy 容器保持全宽，宽屏通过 `contentPadding` 的 start/end 将内容限制到建议最大宽度 800dp，保留两侧滚动响应。
   - 二级页根内容容器消费 `displayCutout ∪ navigationBars` 的 start/end inset。顶栏由自身处理 inset，避免横屏刘海或手势条覆盖内容。
@@ -102,7 +102,7 @@
 - **长内容 Dialog** 使用 `Column(Modifier.heightIn(max = 500.dp))` 限高，滚动区使用 `Modifier.weight(1f, fill = false).verticalScroll(...)`，按钮作为非加权子项固定底部。参考 `SettingsActivity.kt` 中的 `TimeFormatDialog`。
 - **用户反馈** 复用当前 Activity 的 `showToast` 或 Android `Toast` 显示轻量操作结果，消息来自字符串资源。
 - **本地化** Composable 使用 `stringResource(R.string.xxx)`，非 Composable 使用 `appContext.getString(R.string.xxx)`。新增字符串同步维护 `values`、`values-zh` 和 `values-zh-rTW`，key 使用 `{页面}_{描述}`，通用按钮使用 `common_` 前缀。代码注释与日志使用英文。
-- **语义色** 状态、进度、按钮与错误色优先使用 `MiuixTheme.colorScheme.*`，同一语义色重复出现时再抽取到项目主题 token，屏幕中禁止散落 `Color(0xFF...)`。Glass 深浅色材质使用库的主题 style API。底部下载主按钮使用随 `primary` 着色的玻璃材质，其采样源排除按钮自身。
+- **语义色** 状态、进度、按钮与错误色优先使用 `MiuixTheme.colorScheme.*`，同一语义色重复出现时再抽取到项目主题 token，屏幕中禁止散落 `Color(0xFF...)`。Glass 深浅色材质使用库的主题 style API。底部下载主按钮使用 `GlassFloatingActionButton` 的主题染色玻璃和项目矩形圆角，其采样源排除按钮自身。
 - **Flow 收集** 屏幕使用 `collectAsStateWithLifecycle()`，后台时停止上游驱动重组。
 - **状态形状** UiState 保持不可变，大集合更新时创建新实例，避免在 Composable 中反复复制或进行全表结构性比较。仅在项目实际引入 immutable collections 后使用 `ImmutableList` / `ImmutableMap`。
 - **可复用组件 API** `app/src/main/java/com/neoruaa/xhsdn/ui/` 下的可复用 composable 第一可选参必须为 `modifier: Modifier = Modifier`，并应用到 root-most 节点，wrapper 透传到底层 miuix 组件。

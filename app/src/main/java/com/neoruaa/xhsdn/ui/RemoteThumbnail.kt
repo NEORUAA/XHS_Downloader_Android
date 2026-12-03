@@ -53,12 +53,19 @@ internal suspend fun remoteThumbnail(context: Context, url: String): Bitmap? = w
         } ?: return@withContext null
         val temporary = File.createTempFile("preview", ".tmp", directory)
         try { temporary.writeBytes(bytes); temporary.renameTo(file) } finally { temporary.delete() }
-        var size = directory.listFiles().orEmpty().sumOf { it.length() }
-        directory.listFiles().orEmpty().sortedBy { it.lastModified() }.forEach { old ->
-            if (size > 32 * 1024 * 1024 && old != file) { val length = old.length(); if (old.delete()) size -= length }
-        }
+        trimPreviewCache(directory.listFiles().orEmpty(), file, 32L * 1024 * 1024)
     }
     val bitmap = runCatching { decodeSampledBitmap(file.path, 600, 600) }.getOrNull()
     if (bitmap != null) previewMemory.put(url, bitmap) else file.delete()
     bitmap
+}
+
+internal fun trimPreviewCache(files: Array<out File>, keep: File, maxBytes: Long) {
+    // Snapshot timestamps: concurrent downloads mutate lastModified during the
+    // sort, and live reads make the comparator inconsistent (TimSort throws).
+    val stamped = files.map { it to it.lastModified() }
+    var size = stamped.sumOf { it.first.length() }
+    stamped.sortedBy { it.second }.forEach { (old, _) ->
+        if (size > maxBytes && old != keep) { val length = old.length(); if (old.delete()) size -= length }
+    }
 }

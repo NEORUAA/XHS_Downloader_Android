@@ -49,6 +49,18 @@ class AndroidStorageSinkTest {
             stored = ref
 
             assertTrue(ref.uri.startsWith("content://media/"))
+            val publishTime = 1_700_000_000_000L
+            assertTrue(sink.writeTimestamp(ref, publishTime))
+            context.contentResolver.query(
+                ref.androidUri,
+                arrayOf(android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN),
+                null,
+                null,
+                null,
+            )!!.use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(publishTime, cursor.getLong(0))
+            }
             assertTrue(context.storedMediaExists(ref))
             assertNotNull(context.decodeSampledBitmap(ref, 32, 32))
             assertTrue(context.deleteStoredMedia(ref))

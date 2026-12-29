@@ -26,6 +26,18 @@ class StorageTreeDirectoryTest {
     }
 
     @Test
+    fun resolvesDocumentFilePathsForTimestampWrites() {
+        assertEquals(
+            File("/mnt/primary/Pictures/xhsdn/note.jpg"),
+            resolve("primary:Pictures/xhsdn/note.jpg"),
+        )
+        assertEquals(
+            File("/mnt/1234-5678/Download/note.mp4"),
+            resolve("1234-5678:Download/note.mp4"),
+        )
+    }
+
+    @Test
     fun rejectsInvalidOrEscapingDocumentIds() {
         assertNull(resolve("invalid"))
         assertNull(resolve("primary:../outside"))

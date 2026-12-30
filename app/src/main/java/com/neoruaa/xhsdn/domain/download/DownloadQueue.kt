@@ -403,7 +403,10 @@ class DownloadQueue(private val context: Context, private val container: AppCont
                 val extension = if (markdown) "md" else "txt"
                 val bytes = NoteOutput.text(note, markdown).toByteArray()
                 val ref = storage.storeArchived(destination, NoteOutput.fileName(note, settings, 0, extension, task.createdAt), "text/plain", bytes.size.toLong(), folders) { it.write(bytes) }
-                listOf(ref) to emptyList()
+                val notes = if (options.writePublishTime && note.publishedAt != null && !storage.writeTimestamp(ref, note.publishedAt)) {
+                    listOf(context.getString(R.string.download_warning_time))
+                } else emptyList()
+                listOf(ref) to notes
             }
             val hasSavedFiles = tasks.getTaskById(id)?.mediaRefs?.isNotEmpty() == true
             val status = when { failed > 0 && (complete > 0 || hasSavedFiles) -> TaskStatus.PARTIAL; failed > 0 -> TaskStatus.FAILED; skipped == total -> TaskStatus.SKIPPED; else -> TaskStatus.COMPLETED }

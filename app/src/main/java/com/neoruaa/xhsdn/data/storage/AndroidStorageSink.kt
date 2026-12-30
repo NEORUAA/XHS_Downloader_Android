@@ -25,6 +25,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Android implementation of the common streaming storage boundary. */
 class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
@@ -233,17 +234,242 @@ class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
             CustomTreeSession(treeUri, parent, raw)
         }
 
-    /** Timestamp updates are best effort: document providers may not support them. */
-    fun writeTimestamp(ref: StoredMediaRef, timestamp: Long): Boolean = runCatching {
-        if (ref.legacyPath != null) return@runCatching File(ref.legacyPath).setLastModified(timestamp)
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DATE_MODIFIED, timestamp / 1000)
-            if (ref.mimeType.startsWith("image/") || ref.mimeType.startsWith("video/")) {
-                put(MediaStore.Images.ImageColumns.DATE_TAKEN, timestamp)
+    /**
+     * Timestamp updates are best effort, and success is only reported after a read-back.
+     *
+     * Stored references can be legacy file paths (API 24-28), MediaStore URIs (default
+     * destination on API 29+), or SAF document URIs (custom tree). On Android 11+,
+     * MediaProvider treats DATE_MODIFIED and DATE_TAKEN as read-only in ContentResolver.update(),
+     * so we update the backing file's mtime and trigger a synchronous MediaScanner rescan so
+     * MediaStore and galleries pick up the publish time. When direct file access is unavailable
+     * (e.g. Android 10 scoped storage or non-local providers), we fall back to MediaStore column
+     * updates verified at second granularity.
+     */
+    fun writeTimestamp(ref: StoredMediaRef, timestamp: Long): Boolean {
+        if (!isValidPublishTimestamp(timestamp)) return false
+        return runCatching {
+            if (ref.legacyPath != null) {
+                return@runCatching writeFileTimestamp(
+                    file = File(ref.legacyPath),
+                    mimeType = ref.mimeType,
+                    timestamp = timestamp,
+                    mediaUriProvider = { scannedUri ->
+                        scannedUri ?: ref.androidUri.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+                    },
+                )
             }
+            val uri = ref.androidUri
+            when {
+                DocumentsContract.isDocumentUri(appContext, uri) ->
+                    writeDocumentTimestamp(uri, ref.mimeType, timestamp)
+
+                uri.authority == MediaStore.AUTHORITY ->
+                    writeMediaStoreTimestamp(uri, ref.mimeType, timestamp)
+
+                uri.scheme == ContentResolver.SCHEME_FILE -> {
+                    val path = uri.path?.takeIf(String::isNotBlank) ?: return@runCatching false
+                    writeFileTimestamp(
+                        file = File(path),
+                        mimeType = ref.mimeType,
+                        timestamp = timestamp,
+                        mediaUriProvider = { it },
+                    )
+                }
+
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun writeFileTimestamp(
+        file: File,
+        mimeType: String,
+        timestamp: Long,
+        mediaUriProvider: (Uri?) -> Uri?,
+    ): Boolean {
+        if (!ensureFileTimestamp(file, timestamp)) return false
+        val scannedUri = scanAndResolve(file, mimeType)
+        val mediaUri = mediaUriProvider(scannedUri)
+        if (mediaUri != null) {
+            if (!isMediaStoreTimestampSynced(mediaUri, mimeType, timestamp)) {
+                updateMediaStoreColumns(mediaUri, mimeType, timestamp)
+            }
+            runCatching { resolver.notifyChange(mediaUri, null) }
         }
-        resolver.update(ref.androidUri, values, null, null) > 0
-    }.getOrDefault(false)
+        return true
+    }
+
+    private fun writeDocumentTimestamp(documentUri: Uri, mimeType: String, timestamp: Long): Boolean {
+        // Resolve the MediaStore counterpart first on API 29+: MediaProvider checks the caller's
+        // SAF grant and propagates media URI access, allowing FUSE file mtime updates even across
+        // process restarts without MANAGE_EXTERNAL_STORAGE.
+        val mediaUriBefore = resolveMediaUri(documentUri)
+        val rawFile = resolveDocumentFile(documentUri)
+        if (rawFile != null && ensureFileTimestamp(rawFile, timestamp)) {
+            val scannedUri = if (
+                mediaUriBefore == null || !isMediaStoreTimestampSynced(mediaUriBefore, mimeType, timestamp)
+            ) {
+                scanAndResolve(rawFile, mimeType)
+            } else {
+                null
+            }
+            // Prefer MediaStore.getMediaUri() on API 29+ because it inherits the SAF grant and
+            // remains queryable without READ_MEDIA_* permissions; fall back to the scanned URI on API < 29.
+            val mediaUri = resolveMediaUri(documentUri) ?: mediaUriBefore ?: scannedUri
+            if (mediaUri != null) {
+                if (!isMediaStoreTimestampSynced(mediaUri, mimeType, timestamp)) {
+                    updateMediaStoreColumns(mediaUri, mimeType, timestamp)
+                }
+                runCatching { resolver.notifyChange(mediaUri, null) }
+                val indexedModified = queryMediaStoreLong(mediaUri, MediaStore.MediaColumns.DATE_MODIFIED)
+                if (indexedModified != null && !secondsMatchTimestamp(indexedModified, timestamp)) {
+                    val indexedTaken = if (isImageOrVideo(mimeType)) {
+                        queryMediaStoreLong(mediaUri, takenDateColumn(mimeType))
+                    } else {
+                        null
+                    }
+                    if (!timestampsMatchAtSecondPrecision(indexedTaken, timestamp)) {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
+        val mediaUri = mediaUriBefore ?: return false
+        return writeMediaStoreTimestamp(mediaUri, mimeType, timestamp, tryRawFile = false)
+    }
+
+    private fun ensureFileTimestamp(file: File, timestamp: Long): Boolean {
+        if (!file.isFile) return false
+        // Accept an already-matching timestamp so resumed tasks do not fail if direct writes
+        // are unavailable across process boundaries.
+        if (timestampsMatchAtSecondPrecision(file.lastModified(), timestamp)) return true
+        if (!file.setLastModified(timestamp)) return false
+        // Filesystems may truncate to whole seconds; accept that granularity on read-back.
+        return timestampsMatchAtSecondPrecision(file.lastModified(), timestamp)
+    }
+
+    private fun resolveDocumentFile(documentUri: Uri): File? {
+        if (documentUri.authority != EXTERNAL_STORAGE_PROVIDER_AUTHORITY) return null
+        val documentId = runCatching {
+            DocumentsContract.getDocumentId(documentUri)
+        }.getOrNull() ?: return null
+        return resolveRawPath(documentId)?.takeIf { it.isFile }
+    }
+
+    private fun resolveMediaUri(documentUri: Uri): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching { MediaStore.getMediaUri(appContext, documentUri) }.getOrNull()
+    }
+
+    private fun writeMediaStoreTimestamp(
+        uri: Uri,
+        mimeType: String,
+        timestamp: Long,
+        tryRawFile: Boolean = true,
+    ): Boolean {
+        val rawFile = if (tryRawFile) {
+            queryMediaStoreString(uri, MediaStore.MediaColumns.DATA)
+                ?.let(::File)
+                ?.takeIf(File::isFile)
+        } else {
+            null
+        }
+        if (rawFile != null && ensureFileTimestamp(rawFile, timestamp)) {
+            if (!isMediaStoreTimestampSynced(uri, mimeType, timestamp)) {
+                scanAndResolve(rawFile, mimeType)
+            }
+            if (!isMediaStoreTimestampSynced(uri, mimeType, timestamp)) {
+                updateMediaStoreColumns(uri, mimeType, timestamp)
+            }
+            runCatching { resolver.notifyChange(uri, null) }
+            return isAnyMediaStoreTimestampMatching(uri, mimeType, timestamp)
+        }
+        if (isMediaStoreTimestampSynced(uri, mimeType, timestamp)) return true
+        val updated = updateMediaStoreColumns(uri, mimeType, timestamp)
+        if (updated) runCatching { resolver.notifyChange(uri, null) }
+        return updated
+    }
+
+    private fun isMediaStoreTimestampSynced(uri: Uri, mimeType: String, timestamp: Long): Boolean {
+        val modifiedMatches = secondsMatchTimestamp(
+            queryMediaStoreLong(uri, MediaStore.MediaColumns.DATE_MODIFIED),
+            timestamp,
+        )
+        if (!modifiedMatches) return false
+        if (!isImageOrVideo(mimeType)) return true
+        return timestampsMatchAtSecondPrecision(
+            queryMediaStoreLong(uri, takenDateColumn(mimeType)),
+            timestamp,
+        )
+    }
+
+    private fun isAnyMediaStoreTimestampMatching(uri: Uri, mimeType: String, timestamp: Long): Boolean {
+        if (secondsMatchTimestamp(queryMediaStoreLong(uri, MediaStore.MediaColumns.DATE_MODIFIED), timestamp)) {
+            return true
+        }
+        if (isImageOrVideo(mimeType)) {
+            return timestampsMatchAtSecondPrecision(
+                queryMediaStoreLong(uri, takenDateColumn(mimeType)),
+                timestamp,
+            )
+        }
+        return false
+    }
+
+    private fun updateMediaStoreColumns(uri: Uri, mimeType: String, timestamp: Long): Boolean {
+        val hasTakenColumn = isImageOrVideo(mimeType)
+        val takenColumn = takenDateColumn(mimeType)
+
+        fun updateAndVerify(includeModified: Boolean, includeTaken: Boolean): Pair<Boolean, Boolean> {
+            val values = ContentValues().apply {
+                if (includeModified) put(MediaStore.MediaColumns.DATE_MODIFIED, timestamp / 1000L)
+                if (includeTaken) put(takenColumn, timestamp)
+            }
+            val updated = runCatching { resolver.update(uri, values, null, null) }.getOrDefault(0)
+            if (updated <= 0) return false to false
+            val modifiedMatches = includeModified &&
+                secondsMatchTimestamp(queryMediaStoreLong(uri, MediaStore.MediaColumns.DATE_MODIFIED), timestamp)
+            val takenMatches = includeTaken &&
+                timestampsMatchAtSecondPrecision(queryMediaStoreLong(uri, takenColumn), timestamp)
+            return modifiedMatches to takenMatches
+        }
+
+        if (hasTakenColumn) {
+            val (combinedModified, combinedTaken) = updateAndVerify(includeModified = true, includeTaken = true)
+            if (combinedTaken) return true
+            val (_, takenOnly) = updateAndVerify(includeModified = false, includeTaken = true)
+            if (takenOnly) return true
+            if (combinedModified) return true
+        }
+        return updateAndVerify(includeModified = true, includeTaken = false).first
+    }
+
+    private fun isImageOrVideo(mimeType: String): Boolean =
+        mimeType.startsWith("image/") || mimeType.startsWith("video/")
+
+    private fun takenDateColumn(mimeType: String): String =
+        if (mimeType.startsWith("video/")) {
+            MediaStore.Video.VideoColumns.DATE_TAKEN
+        } else {
+            MediaStore.Images.ImageColumns.DATE_TAKEN
+        }
+
+    private fun queryMediaStoreLong(uri: Uri, column: String): Long? = runCatching {
+        resolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val index = cursor.getColumnIndex(column)
+            if (index >= 0 && !cursor.isNull(index)) cursor.getLong(index) else null
+        }
+    }.getOrNull()
+
+    private fun queryMediaStoreString(uri: Uri, column: String): String? = runCatching {
+        resolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val index = cursor.getColumnIndex(column)
+            if (index >= 0) cursor.getString(index)?.takeIf(String::isNotBlank) else null
+        }
+    }.getOrNull()
 
     private fun storeCustomTreeCoexisting(
         session: CustomTreeSession,
@@ -622,9 +848,10 @@ class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
     }
 
     private fun resolveRawDirectory(treeUri: Uri): File? = runCatching {
-        val documentId = DocumentsContract.getTreeDocumentId(treeUri)
-        val separator = documentId.indexOf(':')
-        if (separator <= 0) return@runCatching null
+        resolveRawPath(DocumentsContract.getTreeDocumentId(treeUri))
+    }.getOrNull()
+
+    private fun resolveRawPath(documentId: String): File? = runCatching {
         resolveStorageTreeDirectory(
             documentId = documentId,
             primaryRoot = Environment.getExternalStorageDirectory(),
@@ -632,7 +859,7 @@ class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
         ) { requestedVolumeId ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val storageManager = appContext.getSystemService(StorageManager::class.java)
-                storageManager.storageVolumes.firstOrNull { volume ->
+                storageManager?.storageVolumes?.firstOrNull { volume ->
                     volume.uuid?.equals(requestedVolumeId, ignoreCase = true) == true
                 }?.directory
             } else {
@@ -676,12 +903,7 @@ class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
     private fun notifyStoredDocument(documentUri: Uri) {
         // ExternalStorageProvider may expose a MediaStore counterpart. Keep the document URI
         // as the canonical reference because it inherits the persisted tree grant.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val mediaUri = runCatching {
-                MediaStore.getMediaUri(appContext, documentUri)
-            }.getOrNull()
-            mediaUri?.let { uri -> runCatching { resolver.notifyChange(uri, null) } }
-        }
+        resolveMediaUri(documentUri)?.let { uri -> runCatching { resolver.notifyChange(uri, null) } }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -701,17 +923,28 @@ class AndroidStorageSink(context: Context) : StorageSink, StoredMediaReader {
 
     private fun scanAndResolve(file: File, mimeType: String): Uri? {
         val latch = CountDownLatch(1)
-        var scannedUri: Uri? = null
-        MediaScannerConnection.scanFile(
-            appContext,
-            arrayOf(file.absolutePath),
-            arrayOf(mimeType),
-        ) { _, uri ->
-            scannedUri = uri
-            latch.countDown()
+        val scannedUri = AtomicReference<Uri?>(null)
+        val mimeTypes = mimeType
+            .takeIf { it.isNotBlank() && it != "application/octet-stream" }
+            ?.let { arrayOf(it) }
+        val scheduled = runCatching {
+            MediaScannerConnection.scanFile(
+                appContext,
+                arrayOf(file.absolutePath),
+                mimeTypes,
+            ) { _, uri ->
+                scannedUri.set(uri)
+                latch.countDown()
+            }
+            true
+        }.getOrDefault(false)
+        if (!scheduled) return null
+        try {
+            latch.await(SCAN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
-        runCatching { latch.await(SCAN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-        return scannedUri
+        return scannedUri.get()
     }
 
     private fun uniqueFileName(directory: File, requestedName: String): String {
@@ -777,6 +1010,18 @@ private data class WrittenDocument(
         sizeBytes = bytesWritten,
     )
 }
+
+internal fun isValidPublishTimestamp(timestamp: Long): Boolean = timestamp >= 1_000L
+
+internal fun timestampsMatchAtSecondPrecision(actualMillis: Long?, expectedMillis: Long): Boolean =
+    actualMillis != null &&
+        isValidPublishTimestamp(expectedMillis) &&
+        actualMillis / 1000L == expectedMillis / 1000L
+
+internal fun secondsMatchTimestamp(actualSeconds: Long?, expectedMillis: Long): Boolean =
+    actualSeconds != null &&
+        isValidPublishTimestamp(expectedMillis) &&
+        actualSeconds == expectedMillis / 1000L
 
 internal fun resolveStorageTreeDirectory(
     documentId: String,

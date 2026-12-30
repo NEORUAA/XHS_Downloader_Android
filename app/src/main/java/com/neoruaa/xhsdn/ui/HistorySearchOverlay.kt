@@ -90,7 +90,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -185,7 +185,7 @@ internal fun HistorySearchOverlay(
     val shadow = GlassSearchOverlayDefaults.shadow()
     val mutedColor = if (MiuixTheme.isDynamicColor) colors.onSurfaceVariantSummary else colors.disabledOnSurface
     val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector() }
-    val closeIcon = remember { MiuixIcons.Symbol.Close1.toImageVector() }
+    val closeIcon = remember { MiuixIcons.Symbol.Close.toImageVector() }
     Box(
         modifier = modifier
             .fillMaxSize()

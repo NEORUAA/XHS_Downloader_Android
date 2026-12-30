@@ -137,7 +137,7 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -1115,7 +1115,7 @@ internal fun SelectiveDownloadSheet(
         startAction = {
             TopAppBarIconButton(
                 iconModifier = Modifier.size(24.dp),
-                imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
+                imageVector = remember { MiuixIcons.Symbol.Close.toImageVector() },
                 contentDescription = stringResource(R.string.cancel),
                 onClick = onCancel
             )
@@ -1699,7 +1699,7 @@ private fun HistoryPage(
                                     )
                                 }
                                 Icon(
-                                    imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() },
+                                    imageVector = remember { MiuixIcons.Symbol.Close.toImageVector() },
                                     contentDescription = stringResource(R.string.common_dismiss),
                                     tint = MiuixTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(20.dp)
@@ -2188,7 +2188,7 @@ private fun TaskCell(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (task.isActive || task.status == TaskStatus.PAUSED) {
-                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Close1.toImageVector() }, contentDescription = stringResource(R.string.download_cancel), onClick = onCancel)
+                            ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Close.toImageVector() }, contentDescription = stringResource(R.string.download_cancel), onClick = onCancel)
                         }
                         if (task.status in setOf(TaskStatus.QUEUED, TaskStatus.RESOLVING, TaskStatus.DOWNLOADING)) {
                             ActionIconButton(imageVector = remember { MiuixIcons.Symbol.Pause.toImageVector() }, contentDescription = stringResource(R.string.download_pause), onClick = onStop)

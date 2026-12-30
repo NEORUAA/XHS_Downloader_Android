@@ -28,7 +28,7 @@
 ## 实现约束
 
 - 遵循现有 Kotlin、Compose、ViewModel、数据层和 miuix 组织方式，优先复用仓库已有组件与依赖。
-- miuix 当前使用 `0.9.5-593e74a4-SNAPSHOT`，相关模块统一版本。与此快照配套的 Compose 为 `1.13.0-rc01`，编译 SDK 为 37.2。`settings.gradle` 优先读取本地 Maven 中的同版本产物，并将本地仓库范围限定为 `top.yukonga.miuix.kmp`。远端快照使用 GitHub Packages，凭据使用仓库外的 `gpr.user` / `gpr.key` 或环境变量 `GITHUB_ACTOR` / `GITHUB_TOKEN`，令牌需要 `read:packages` 权限，不得写入仓库。Android Studio 与普通 Gradle 命令共用该配置。升级时核对实际发布的快照及 API，并同步维护本节。新版 miuix-nav 的内联 API 使用 JVM 21，Java 与 Kotlin 编译目标保持 21。
+- miuix 当前使用 `0.9.5-rc08`，相关模块统一版本，直接从 Maven Central 拉取。与此版本配套的 Compose 为 `1.13.0`，Kotlin 为 `2.5.0`，AGP 为 `9.5.3`，Gradle 为 `9.9.4`，编译 SDK 为 37.2。升级时核对实际发布版本及 API，并同步维护本节。新版 miuix-nav 的内联 API 使用 JVM 21，Java 与 Kotlin 编译目标保持 21。
 - UI 变更必须遵循下方 UI 规范：二级页顶栏适配手机与宽屏，长列表保持 Lazy item 粒度，复杂多行卡片拆成独立的 Lazy item 并拼接为连续卡片。
 - 文档中引用实现时，必须先核对当前仓库；已有实现使用 `app/src/main/java/com/neoruaa/xhsdn/` 下的真实路径，不存在的组件改写为行为要求，不得保留其他工程的包名或创建无关空壳组件。
 - 下方 UI 规范已按当前项目结构调整；后续若目录或组件迁移，应同步更新引用，但不得擅自放宽行为与性能约束。
@@ -43,6 +43,7 @@
 - 涉及交互、布局、权限、文件保存或系统 Intent 的变更，应在可用的模拟器或真机上验证对应流程；无法运行时必须明确说明未验证项，不得推测为通过。
 - 不得自行启动无头 AVD。用户指定安装到实机并亲自验收时，只覆盖安装并核对包信息，界面验收留给用户。
 - 最终报告应包含：修改文件、关键行为变化、实际执行的验证命令及结果、尚未验证的风险。未经当前请求授权，不附带执行 Git 写操作。
+
 
 ## UI 规范
 

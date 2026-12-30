@@ -299,4 +299,111 @@ class DownloadQueueTest {
             running.set(false); server.close(); serverThread.join(1000)
         }
     }
+
+    @Test fun writePublishTimeAppliesToDownloadedMediaAndTextWithoutWarnings() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<XHSApplication>()
+        val container = app.appContainer
+        container.initialization.await()
+        val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val imageBytes = try {
+            bitmap.eraseColor(android.graphics.Color.GREEN)
+            java.io.ByteArrayOutputStream().use { output ->
+                assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, output))
+                output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+        val server = ServerSocket(0)
+        val running = AtomicBoolean(true)
+        val serverThread = thread(isDaemon = true) {
+            while (running.get()) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                socket.use { connection -> runCatching {
+                    connection.soTimeout = 2_000
+                    val input = connection.getInputStream().bufferedReader()
+                    input.readLine()
+                    while (!input.readLine().isNullOrEmpty()) { }
+                    val output = connection.getOutputStream()
+                    output.write(("HTTP/1.1 200 OK\r\nContent-Length: ${imageBytes.size}\r\n" +
+                        "Content-Type: image/jpeg\r\nConnection: close\r\n\r\n").toByteArray())
+                    output.write(imageBytes)
+                    output.flush()
+                } }
+            }
+        }
+        val publishTime = 1_700_000_000_456L
+        var taskId: Long? = null
+        try {
+            val noteId = "publish_time_${System.nanoTime()}"
+            val note = ResolvedNote(
+                canonicalUrl = "https://www.xiaohongshu.com/explore/$noteId",
+                title = "Publish time fixture",
+                description = "Body",
+                authorName = "Author",
+                authorId = null,
+                publishTime = publishTime.toString(),
+                noteId = noteId,
+                body = "Publish time body",
+                publishedAt = publishTime,
+                items = listOf(ResolvedMedia.Image("http://127.0.0.1:${server.localPort}/img", id = "img")),
+            )
+            val id = container.taskRepository.createTask(note.canonicalUrl, note.title, NoteType.IMAGE, 2)
+            taskId = id
+            val settings = AppSettings(
+                downloadOptions = com.neoruaa.xhsdn.data.settings.DownloadOptions(
+                    noteFormat = com.neoruaa.xhsdn.data.settings.NoteFormat.TXT,
+                    writePublishTime = true,
+                    maxRetries = 0,
+                ),
+            )
+            container.taskDatabase.downloadSessionDao().saveSession(
+                DownloadSessionEntity(
+                    id,
+                    DownloadJson.encodeToString(settings),
+                    resolvedJson = DownloadJson.encodeToString(note),
+                ),
+            )
+            withTimeout(15_000) { container.downloadQueue.drain() }
+            val completed = container.taskRepository.getTaskById(id)!!
+            assertEquals(completed.errorMessage, TaskStatus.COMPLETED, completed.status)
+            assertNull(completed.errorMessage)
+            assertEquals(2, completed.mediaRefs.size)
+            for (ref in completed.mediaRefs) {
+                if (ref.legacyPath != null) {
+                    assertEquals(publishTime / 1000L, java.io.File(ref.legacyPath).lastModified() / 1000L)
+                } else {
+                    val projection = if (ref.mimeType.startsWith("image/")) {
+                        arrayOf(
+                            android.provider.MediaStore.MediaColumns.DATE_MODIFIED,
+                            android.provider.MediaStore.Images.ImageColumns.DATE_TAKEN,
+                        )
+                    } else {
+                        arrayOf(android.provider.MediaStore.MediaColumns.DATE_MODIFIED)
+                    }
+                    app.contentResolver.query(ref.androidUri, projection, null, null, null)!!.use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(publishTime / 1000L, cursor.getLong(0))
+                        if (projection.size > 1) {
+                            assertEquals(publishTime / 1000L, cursor.getLong(1) / 1000L)
+                        }
+                    }
+                }
+            }
+        } finally {
+            try {
+                withContext(NonCancellable) {
+                    taskId?.let { id ->
+                        container.downloadQueue.cancel(id)
+                        container.taskRepository.getTaskById(id)?.mediaRefs?.forEach { app.deleteStoredMedia(it) }
+                        container.downloadQueue.delete(id)
+                    }
+                }
+            } finally {
+                running.set(false)
+                server.close()
+                serverThread.join(3_000)
+            }
+        }
+    }
 }

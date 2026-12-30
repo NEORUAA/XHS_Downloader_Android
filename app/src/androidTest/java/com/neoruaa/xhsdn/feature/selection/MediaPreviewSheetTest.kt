@@ -233,7 +233,6 @@ class MediaPreviewSheetTest {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(MiuixTheme.colorScheme.surface)
-                                    .miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop)
                             )
                             SelectiveDownloadSheet(state.value, onCancel = { state.value = MainUiState() }, onSave = { saveCalls.incrementAndGet() }, onToggleItem = { path ->
                                 val selection = state.value.selectiveDownload
@@ -380,7 +379,6 @@ class MediaPreviewSheetTest {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(MiuixTheme.colorScheme.surface)
-                                    .miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop)
                             )
                             val density = LocalDensity.current
                             val scope = LocalMiuixComponentScope.current

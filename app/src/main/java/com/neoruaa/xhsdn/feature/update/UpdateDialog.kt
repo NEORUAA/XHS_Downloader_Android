@@ -27,6 +27,7 @@ import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 
 @Composable
 internal fun UpdateDialog(controller: UpdateCheckController, modifier: Modifier = Modifier) {
@@ -62,7 +63,12 @@ internal fun UpdateDialog(controller: UpdateCheckController, modifier: Modifier 
     ) {
         Column(Modifier.heightIn(max = 500.dp)) {
             if (result is UpdateCheckResult.Available) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .overScrollVertical()
+                        .verticalScroll(rememberScrollState(), overscrollEffect = null)
+                ) {
                     Text(
                         text = result.release.notes.ifBlank { stringResource(R.string.update_notes_empty) },
                         style = MiuixTheme.textStyles.body2,
@@ -70,22 +76,38 @@ internal fun UpdateDialog(controller: UpdateCheckController, modifier: Modifier 
                     )
                 }
                 Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiuixDialogButton(stringResource(R.string.update_later), controller::dismiss, Modifier.weight(1f))
-                    MiuixDialogButton(stringResource(R.string.update_open_release), {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.release.url)))
-                            controller.dismiss()
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
-                        } catch (_: SecurityException) {
-                            Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
-                        }
-                    }, Modifier.weight(1f), primary = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiuixDialogButton(
+                        text = stringResource(R.string.update_later),
+                        onClick = controller::dismiss,
+                        modifier = Modifier.weight(1f),
+                        enabled = state.showDialog
+                    )
+                    MiuixDialogButton(
+                        text = stringResource(R.string.update_open_release),
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.release.url)))
+                                controller.dismiss()
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
+                            } catch (_: SecurityException) {
+                                Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = state.showDialog,
+                        primary = true
+                    )
                 }
             } else {
-                MiuixDialogButton(stringResource(R.string.update_close), controller::dismiss,
-                    Modifier.fillMaxWidth(), primary = true)
+                MiuixDialogButton(
+                    text = stringResource(R.string.update_close),
+                    onClick = controller::dismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = state.showDialog,
+                    primary = true
+                )
             }
         }
     }

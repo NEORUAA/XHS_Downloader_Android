@@ -16,11 +16,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
+/** Creates an independent page-body backdrop so transitioning routes never collide. */
 @Composable
-fun rememberMiuixTopBarBackdrop(): LayerBackdrop? {
-    return LocalMiuixComponentScope.current.contentBackdrop
-        ?: rememberMiuixBackdrop(useMiuixOs4())
-}
+fun rememberMiuixTopBarBackdrop(): LayerBackdrop? = rememberMiuixBackdrop(useMiuixOs4())
 
 @Composable
 fun Modifier.miuixTopBarBlur(backdrop: LayerBackdrop?): Modifier {

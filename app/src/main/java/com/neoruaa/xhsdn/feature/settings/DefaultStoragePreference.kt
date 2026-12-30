@@ -17,12 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -89,11 +87,11 @@ internal fun DefaultStoragePreference(modifier: Modifier = Modifier, onClick: ()
                 },
             ) {
                 Box(Modifier.size(helpSize).clip(CircleShape)
-                    .background(colorResource(R.color.account_avatar_background))
+                    .background(MiuixTheme.colorScheme.secondaryContainer)
                     .clickable(role = Role.Button) { scope.launch { tooltip.show() } }
                     .semantics { contentDescription = helpDescription },
                     contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.settings_help_symbol), color = Color.White,
+                    Text(stringResource(R.string.settings_help_symbol), color = MiuixTheme.colorScheme.onSecondaryContainer,
                         fontSize = summaryStyle.fontSize * 0.8f, fontWeight = FontWeight.Medium)
                 }
             }

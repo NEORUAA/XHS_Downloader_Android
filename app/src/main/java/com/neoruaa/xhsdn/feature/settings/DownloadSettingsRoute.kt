@@ -8,13 +8,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -55,8 +57,9 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
     var edit by rememberSaveable { mutableStateOf<String?>(null) }
     var showEdit by rememberSaveable { mutableStateOf(false) }
     // Do not persist credential text in saved instance state.
-    var input by remember { mutableStateOf("") }
+    val inputState = remember { TextFieldState() }
     var initialInput by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
     var sessionRevision by remember { mutableIntStateOf(0) }
     val sessionStates by produceState<Map<String, Boolean>>(emptyMap(), sessionRevision) {
         value = withContext(Dispatchers.IO) { SessionCredentials.HOSTS.associateWith { container.credentials.get(it).isNotBlank() } }
@@ -64,7 +67,8 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
     fun message(id: Int) { Toast.makeText(context, resources.getString(id), Toast.LENGTH_SHORT).show() }
     fun openEditor(key: String, value: String) {
         initialInput = value
-        input = value
+        inputState.setTextAndPlaceCursorAtEnd(value)
+        saving = false
         edit = key
         showEdit = true
     }
@@ -99,8 +103,7 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
         else -> listOf("timeout", "retries", "proxy", "proxy_media", "web_session", "login") + SessionCredentials.HOSTS.map { "cookie:$it" }
     }
     Scaffold(
-        modifier = Modifier.miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop),
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = safeWindowInsets().only(WindowInsetsSides.Top),
         topBar = { AdaptiveTopAppBar(stringResource(title), layout.isWideScreen, backdrop = backdrop,
             scrollBehavior = scrollBehavior,
             isContentScrolled = contentUnderTopBar,
@@ -117,11 +120,19 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
                 .background(MiuixTheme.colorScheme.surface)
                 .miuixBackdropSource(backdrop)
         ) {
+            val listPadding = PaddingValues(
+                start = layout.contentStartPadding,
+                end = layout.contentEndPadding,
+                top = padding.calculateTopPadding()
+            )
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .miuixVerticalScrollEffects(scrollBehavior)
+                    .consumeWindowInsets(listPadding),
                 overscrollEffect = null,
-                contentPadding = PaddingValues(start = layout.contentStartPadding, end = layout.contentEndPadding, top = padding.calculateTopPadding())
+                contentPadding = listPadding
             ) {
                 item("snapshot_hint") { SmallTitle(stringResource(R.string.settings_snapshot_hint)) }
                 groupedCardItems(rows, key = { "setting_$it" }) { row ->
@@ -206,57 +217,88 @@ internal fun DownloadSettingsRoute(section: Int, onBack: () -> Unit, onOpenBrows
             "proxy" -> stringResource(R.string.settings_proxy_hint)
             else -> null
         }
+        val cookieMask = remember {
+            OutputTransformation {
+                for (i in 0 until length) replace(i, i + 1, "\u2022")
+            }
+        }
         MiuixDialog(
             title = if (cookie) stringResource(R.string.settings_cookie, key.substringAfter(':')) else stringResource(label),
             summary = summary,
             show = showEdit,
-            onDismissRequest = { showEdit = false },
-            onDismissFinished = { input = ""; initialInput = ""; edit = null }
+            onDismissRequest = { if (!saving) showEdit = false },
+            onDismissFinished = {
+                inputState.setTextAndPlaceCursorAtEnd("")
+                initialInput = ""
+                saving = false
+                edit = null
+            }
         ) {
             Column(Modifier.heightIn(max = 500.dp)) {
-                TextField(value = input, onValueChange = { input = it }, singleLine = true,
-                    visualTransformation = if (cookie) PasswordVisualTransformation() else VisualTransformation.None,
+                MiuixDialogTextField(
+                    state = inputState,
+                    readOnly = !showEdit || saving,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    outputTransformation = if (cookie) cookieMask else null,
                     trailingIcon = {
                         ActionIconButton(
                             imageVector = remember { MiuixIcons.Symbol.Refresh.toImageVector() },
                             contentDescription = stringResource(R.string.common_reset_input),
-                            onClick = { input = initialInput },
+                            onClick = { inputState.setTextAndPlaceCursorAtEnd(initialInput) },
+                            enabled = showEdit && !saving,
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiuixDialogButton(stringResource(R.string.cancel), { showEdit = false }, Modifier.weight(1f))
-                    MiuixDialogButton(stringResource(R.string.apply), {
-                        val value = input.trim()
-                        val valid = when (key) {
-                            "timeout" -> value.toIntOrNull() in 5..180
-                            "retries" -> value.toIntOrNull() in 0..10
-                            "proxy" -> value.isEmpty() || runCatching { java.net.URI(value).let { it.scheme in setOf("http", "socks5") && it.host != null && it.port in 1..65535 && it.userInfo == null && it.path.isNullOrEmpty() } }.getOrDefault(false)
-                            else -> !value.contains('\n') && !value.contains('\r')
-                        }
-                        if (!valid) message(R.string.settings_invalid_value) else {
-                            scope.launch {
-                                try {
-                                    when {
-                                        cookie -> withContext(Dispatchers.IO) { container.credentials.set(key.substringAfter(':'), value) }
-                                        key.startsWith("author:") -> withContext(Dispatchers.IO) {
-                                            val dao = container.taskDatabase.downloadSessionDao()
-                                            dao.author(key.substringAfter(':'))?.let { dao.saveAuthor(it.copy(remark = value)) }
-                                        }
-                                        else -> repository.update { state -> state.copy(downloadOptions = when (key) {
-                                            "timeout" -> state.downloadOptions.copy(timeoutSeconds = value.toInt())
-                                            "retries" -> state.downloadOptions.copy(maxRetries = value.toInt())
-                                            else -> state.downloadOptions.copy(proxy = value)
-                                        }) }
-                                    }
-                                    sessionRevision++; message(R.string.settings_saved)
-                                    showEdit = false
-                                } catch (cancelled: CancellationException) { throw cancelled }
-                                catch (_: Exception) { message(R.string.download_error_storage) }
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MiuixDialogButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = { showEdit = false },
+                        modifier = Modifier.weight(1f),
+                        enabled = showEdit && !saving
+                    )
+                    MiuixDialogButton(
+                        text = stringResource(R.string.apply),
+                        onClick = {
+                            if (!showEdit || saving) return@MiuixDialogButton
+                            val value = inputState.text.toString().trim()
+                            val valid = when (key) {
+                                "timeout" -> value.toIntOrNull() in 5..180
+                                "retries" -> value.toIntOrNull() in 0..10
+                                "proxy" -> value.isEmpty() || runCatching { java.net.URI(value).let { it.scheme in setOf("http", "socks5") && it.host != null && it.port in 1..65535 && it.userInfo == null && it.path.isNullOrEmpty() } }.getOrDefault(false)
+                                else -> !value.contains('\n') && !value.contains('\r')
                             }
-                        }
-                    }, Modifier.weight(1f), primary = true)
+                            if (!valid) message(R.string.settings_invalid_value) else {
+                                saving = true
+                                scope.launch {
+                                    try {
+                                        when {
+                                            cookie -> withContext(Dispatchers.IO) { container.credentials.set(key.substringAfter(':'), value) }
+                                            key.startsWith("author:") -> withContext(Dispatchers.IO) {
+                                                val dao = container.taskDatabase.downloadSessionDao()
+                                                dao.author(key.substringAfter(':'))?.let { dao.saveAuthor(it.copy(remark = value)) }
+                                            }
+                                            else -> repository.update { state -> state.copy(downloadOptions = when (key) {
+                                                "timeout" -> state.downloadOptions.copy(timeoutSeconds = value.toInt())
+                                                "retries" -> state.downloadOptions.copy(maxRetries = value.toInt())
+                                                else -> state.downloadOptions.copy(proxy = value)
+                                            }) }
+                                        }
+                                        sessionRevision++; message(R.string.settings_saved)
+                                        showEdit = false
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) {
+                                        saving = false
+                                        message(R.string.download_error_storage)
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = showEdit && !saving,
+                        primary = true
+                    )
                 }
             }
         }

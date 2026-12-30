@@ -163,8 +163,24 @@ import java.io.File
 import kotlin.math.roundToInt
 import android.util.LruCache
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.runtime.withFrameNanos
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
+import com.neoruaa.xhsdn.ui.MiuixAppTheme
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
+import com.neoruaa.xhsdn.ui.MiuixDialogTextField
+import com.neoruaa.xhsdn.ui.safeWindowInsets
+import com.neoruaa.xhsdn.ui.searchLayerActive
 import com.neoruaa.xhsdn.ui.useMiuixOs4
 import com.neoruaa.xhsdn.ui.TopAppBarIconButton
 import com.neoruaa.xhsdn.ui.rememberContentUnderTopBar
@@ -197,7 +213,7 @@ import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import androidx.compose.ui.res.stringResource
 import android.util.Log
 import androidx.compose.ui.text.font.FontWeight
@@ -213,10 +229,12 @@ import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import com.neoruaa.xhsdn.ui.ActionIconButton
 import com.kyant.capsule.ContinuousCapsule
@@ -461,7 +479,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MiuixTheme(controller = controller) {
+            MiuixAppTheme(controller = controller) {
                 MiuixComponentHost {
                     val backStack = rememberNavBackStack<AppRoute>(AppRoute.Main)
                     val navigateBack = remember(backStack) {
@@ -481,7 +499,9 @@ class MainActivity : ComponentActivity() {
                             pendingRoute.value = null
                         }
                     }
-                    val cornerClipRadius = rememberNavSystemCornerRadius()
+                    LocalConfiguration.current
+                    val systemCornerRadius = rememberNavSystemCornerRadius()
+                    val cornerClipRadius = if (!isInMultiWindowMode) systemCornerRadius else 0.dp
                     val transitionEffects = remember(cornerClipRadius) {
                         NavDisplayEffects(
                             enableCornerClip = true,
@@ -495,17 +515,15 @@ class MainActivity : ComponentActivity() {
                         backStack = backStack,
                         modifier = Modifier
                             .fillMaxSize()
-                            .miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop)
                             .background(MiuixTheme.colorScheme.surface),
                         onBack = navigateBack,
                         effects = transitionEffects,
                     ) {
                         entry<AppRoute.Main> {
-                            MiuixComponentHost {
-                                var showInputDialog by remember { mutableStateOf(false) }
+                            var showInputDialog by remember { mutableStateOf(false) }
 
-                                // Read observable settings inside the retained navigation content.
-                                MainScreen(
+                            // Read observable settings inside the retained navigation content.
+                            MainScreen(
                                     uiState = uiState,
                                     historyUiState = historyUiState,
                                     downloadSpeeds = viewModel.downloadSpeeds,
@@ -648,52 +666,42 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 )
-
-                            }
                         }
 
                         entry<AppRoute.Settings> {
-                            MiuixComponentHost {
-                                SettingsRoute(
-                                    onBack = navigateBack,
-                                    onOpenAdvanced = { navigateTo(AppRoute.DownloadSettings(it)) },
-                                    onOpenAccount = {
-                                        navigateTo(AppRoute.WebView(com.neoruaa.xhsdn.data.account.XhsWebSession.HOME))
-                                    }
-                                )
-                            }
+                            SettingsRoute(
+                                onBack = navigateBack,
+                                onOpenAdvanced = { navigateTo(AppRoute.DownloadSettings(it)) },
+                                onOpenAccount = {
+                                    navigateTo(AppRoute.WebView(com.neoruaa.xhsdn.data.account.XhsWebSession.HOME))
+                                }
+                            )
                         }
                         entry<AppRoute.DownloadSettings> { route ->
-                            MiuixComponentHost {
-                                com.neoruaa.xhsdn.feature.settings.DownloadSettingsRoute(
-                                    route.section,
-                                    onBack = navigateBack,
-                                    onOpenBrowser = { navigateTo(AppRoute.WebView(com.neoruaa.xhsdn.data.account.XhsWebSession.HOME)) }
-                                )
-                            }
+                            com.neoruaa.xhsdn.feature.settings.DownloadSettingsRoute(
+                                route.section,
+                                onBack = navigateBack,
+                                onOpenBrowser = { navigateTo(AppRoute.WebView(com.neoruaa.xhsdn.data.account.XhsWebSession.HOME)) }
+                            )
                         }
                         entry<AppRoute.Detail> { route ->
-                            MiuixComponentHost {
-                                DetailRoute(
-                                    route = route,
-                                    onBack = navigateBack,
-                                    onOpenWebView = { url ->
-                                        backStack[backStack.lastIndex] = AppRoute.WebView(url)
-                                    }
-                                )
-                            }
+                            DetailRoute(
+                                route = route,
+                                onBack = navigateBack,
+                                onOpenWebView = { url ->
+                                    backStack[backStack.lastIndex] = AppRoute.WebView(url)
+                                }
+                            )
                         }
                         entry<AppRoute.WebView> { route ->
-                            MiuixComponentHost {
-                                WebViewRoute(
-                                    route = route,
-                                    onBack = navigateBack,
-                                    onResult = { urls, content, taskId, url ->
-                                        handleWebViewResult(urls, content, taskId, url)
-                                        navigateBack()
-                                    }
-                                )
-                            }
+                            WebViewRoute(
+                                route = route,
+                                onBack = navigateBack,
+                                onResult = { urls, content, taskId, url ->
+                                    handleWebViewResult(urls, content, taskId, url)
+                                    navigateBack()
+                                }
+                            )
                         }
                     }
                     com.neoruaa.xhsdn.feature.update.UpdateDialog(updateChecker)
@@ -911,18 +919,35 @@ private fun MainScreen(
 ) {
     val windowLayoutInfo = rememberWindowLayoutInfo()
     val topBarBackdrop = rememberMiuixTopBarBackdrop()
-    val componentScope = LocalMiuixComponentScope.current
     val statusListState = rememberLazyListState()
     val contentUnderTopBar by rememberContentUnderTopBar(statusListState, scrollBehavior)
     var searchExpanded by rememberSaveable {
         mutableStateOf(false)
     }
+    val searchTriggerFocus = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    var wasSearchExpanded by remember { mutableStateOf(false) }
+    var searchClosedByNavigation by remember { mutableStateOf(false) }
     val searchBarAlpha = rememberHistorySearchBarAlpha(searchExpanded)
     val searchListState = rememberLazyListState()
     var lastSearchQuery by rememberSaveable { mutableStateOf("") }
     val closeSearch = {
         searchExpanded = false
-        onHistoryQueryClear()
+    }
+    LaunchedEffect(searchExpanded) {
+        if (wasSearchExpanded && !searchExpanded) {
+            val closedByNav = searchClosedByNavigation
+            searchClosedByNavigation = false
+            if (!closedByNav && inputModeManager.inputMode == InputMode.Keyboard) {
+                withFrameNanos { }
+                try {
+                    searchTriggerFocus.requestFocus()
+                } catch (_: IllegalStateException) {
+                    // Focus target may no longer be attached after navigation.
+                }
+            }
+        }
+        wasSearchExpanded = searchExpanded
     }
     val filterLabels = listOf(
         stringResource(R.string.tab_all),
@@ -964,7 +989,10 @@ private fun MainScreen(
             detectedXhsLink = detectedXhsLink,
             onDismissPrompt = onDismissPrompt,
             onOpenDetail = { task ->
-                if (searchMode) closeSearch()
+                if (searchMode) {
+                    searchClosedByNavigation = true
+                    closeSearch()
+                }
                 onOpenDetail(task)
             },
             backdrop = if (searchMode) null else topBarBackdrop,
@@ -979,7 +1007,7 @@ private fun MainScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize().miuixBackdropSource(componentScope.pageBackdrop)
+        modifier = Modifier.fillMaxSize()
     ) {
         MiuixDialog(
             title = stringResource(R.string.clear_history_dialog_title),
@@ -988,15 +1016,15 @@ private fun MainScreen(
             onDismissRequest = { showClearHistoryDialog = false }
         ) {
             Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 8.dp)
             ) {
                 MiuixDialogButton(
                     text = stringResource(R.string.cancel),
                     onClick = { showClearHistoryDialog = false },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enabled = showClearHistoryDialog
                 )
-                Spacer(Modifier.width(12.dp))
                 MiuixDialogButton(
                     text = stringResource(R.string.apply),
                     onClick = {
@@ -1004,7 +1032,8 @@ private fun MainScreen(
                         showClearHistoryDialog = false
                     },
                     modifier = Modifier.weight(1f),
-                    primary = true
+                    enabled = showClearHistoryDialog,
+                    destructive = true
                 )
             }
         }
@@ -1012,10 +1041,11 @@ private fun MainScreen(
         Scaffold(
             modifier = Modifier
                 .graphicsLayer { alpha = searchBarAlpha.value }
-                .then(if (searchExpanded) Modifier.clearAndSetSemantics { } else Modifier),
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+                .searchLayerActive(active = !searchExpanded),
+            contentWindowInsets = safeWindowInsets().only(WindowInsetsSides.Top),
             topBar = {
                 val title = stringResource(R.string.app_full_name)
+                val useOs4 = useMiuixOs4()
                 AdaptiveTopAppBar(
                     title = title,
                     isWideScreen = windowLayoutInfo.isWideScreen,
@@ -1025,13 +1055,13 @@ private fun MainScreen(
                     contentModifier = Modifier.historySearchBarTransition(searchExpanded) { 1f },
                     actions = {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (useOs4) 8.dp else 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TopAppBarIconButton(
                                 imageVector = remember { MiuixIcons.Symbol.Search.toImageVector() },
                                 contentDescription = stringResource(R.string.main_search_history),
-                                iconModifier = Modifier.size(28.dp),
+                                modifier = Modifier.focusRequester(searchTriggerFocus),
                                 onClick = { searchExpanded = true }
                             )
                             TopAppBarIconButton(
@@ -1077,7 +1107,9 @@ private fun MainScreen(
                     searchListState.scrollToItem(0)
                 }
             }
-            if (query.isNotBlank() && historyUiState.query == query) historyContent(topPadding, true)
+            if (query.isNotBlank() && (historyUiState.query == query || !searchExpanded)) {
+                historyContent(topPadding, true)
+            }
         }
 
         SelectiveDownloadSheet(
@@ -1097,6 +1129,7 @@ internal fun SelectiveDownloadSheet(
     onToggleItem: (String) -> Unit
 ) {
     val selectiveState = uiState.selectiveDownload
+    val useOs4 = useMiuixOs4()
     val gridState = key(selectiveState.items.firstOrNull()?.path) {
         rememberLazyStaggeredGridState()
     }
@@ -1114,16 +1147,14 @@ internal fun SelectiveDownloadSheet(
         },
         startAction = {
             TopAppBarIconButton(
-                iconModifier = Modifier.size(24.dp),
                 imageVector = remember { MiuixIcons.Symbol.Close.toImageVector() },
                 contentDescription = stringResource(R.string.cancel),
                 onClick = onCancel
             )
         },
         endAction = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (useOs4) 8.dp else 0.dp)) {
                 TopAppBarIconButton(
-                    iconModifier = Modifier.size(24.dp),
                     imageVector = remember { MiuixIcons.Symbol.SelectAll.toImageVector() },
                     contentDescription = stringResource(R.string.download_select_all),
                     onClick = {
@@ -1133,7 +1164,6 @@ internal fun SelectiveDownloadSheet(
                     }
                 )
                 TopAppBarIconButton(
-                    iconModifier = Modifier.size(24.dp),
                     imageVector = remember { MiuixIcons.Symbol.Download.toImageVector() },
                     contentDescription = stringResource(R.string.download_button),
                     onClick = onSave,
@@ -1247,31 +1277,41 @@ private fun HistoryPage(
         detectedXhsLink?.let { lastDetectedXhsLink = it }
     }
     var taskToDelete by remember { mutableStateOf<com.neoruaa.xhsdn.data.DownloadTask?>(null) }
+    var showDeleteTaskDialog by remember { mutableStateOf(false) }
+    var confirmDeleteTask by remember { mutableStateOf(false) }
 
     MiuixDialog(
         title = stringResource(R.string.delete_task_dialog_title),
         summary = stringResource(R.string.delete_task_dialog_message),
-        show = taskToDelete != null,
-        onDismissRequest = { taskToDelete = null }
+        show = showDeleteTaskDialog,
+        onDismissRequest = { showDeleteTaskDialog = false },
+        onDismissFinished = {
+            val target = taskToDelete
+            val confirmed = confirmDeleteTask
+            confirmDeleteTask = false
+            taskToDelete = null
+            if (confirmed && target != null) onDeleteTask(target)
+        }
     ) {
         Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(top = 8.dp)
         ) {
             MiuixDialogButton(
                 text = stringResource(R.string.cancel),
-                onClick = { taskToDelete = null },
-                modifier = Modifier.weight(1f)
+                onClick = { showDeleteTaskDialog = false },
+                modifier = Modifier.weight(1f),
+                enabled = showDeleteTaskDialog
             )
-            Spacer(Modifier.width(12.dp))
             MiuixDialogButton(
                 text = stringResource(R.string.apply),
                 onClick = {
-                    taskToDelete?.let { onDeleteTask(it) }
-                    taskToDelete = null
+                    confirmDeleteTask = true
+                    showDeleteTaskDialog = false
                 },
                 modifier = Modifier.weight(1f),
-                primary = true
+                enabled = showDeleteTaskDialog,
+                destructive = true
             )
         }
     }
@@ -1306,11 +1346,15 @@ private fun HistoryPage(
                         statusListState.animateScrollToItem(0)
                     }
                 }
+                val listPadding = PaddingValues(top = topContentPadding)
                 LazyColumn(
                     state = statusListState,
                     overscrollEffect = null,
-                    contentPadding = PaddingValues(top = topContentPadding),
-                    modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior)
+                    contentPadding = listPadding,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .miuixVerticalScrollEffects(scrollBehavior)
+                        .consumeWindowInsets(listPadding)
                 ) {
                         if (filteredTasks.isEmpty()) {
                             item(key = "history_empty") {
@@ -1424,7 +1468,11 @@ private fun HistoryPage(
                                         onWebCrawl = { onWebCrawlTask(task) },
                                         onStop = { onStopTask(task) },
                                         onCancel = { onCancelTask(task) },
-                                        onDelete = { taskToDelete = task },
+                                        onDelete = {
+                                            taskToDelete = task
+                                            confirmDeleteTask = false
+                                            showDeleteTaskDialog = true
+                                        },
                                         onMediaClick = onMediaClick,
                                         onClick = {
                                             onOpenDetail(task)
@@ -1543,6 +1591,9 @@ private fun HistoryPage(
                                 ),
                                 backdrop = backdrop,
                                 style = GlassDefaults.style(isDark),
+                                material = GlassNavigationBarDefaults.material(),
+                                stroke = GlassNavigationBarDefaults.stroke(),
+                                shadow = GlassShadows.Float,
                                 size = 56.dp
                             ) {
                                 Icon(
@@ -1574,13 +1625,14 @@ private fun HistoryPage(
                                 }
                             }
 
-                            WindowListPopup(
+                            OverlayListPopup(
                                 show = menuExpanded,
                                 popupPositionProvider = rememberOffsetPopupPositionProvider(
                                     base = ListPopupDefaults.ContextMenuPositionProvider,
                                     y = (-8).dp
                                 ),
                                 alignment = PopupPositionProvider.Align.BottomEnd,
+                                renderInRootScaffold = LocalMiuixComponentScope.current.popupInRootScaffold,
                                 onDismissRequest = { menuExpanded = false },
                                 onDismissFinished = {
                                     val selectedIndex = pendingMenuIndex
@@ -1781,6 +1833,8 @@ private fun HistoryPage(
                     icon = remember { MiuixIcons.Symbol.Delete.toImageVector() },
                     onClick = {
                         taskToDelete = taskMenuTarget
+                        confirmDeleteTask = false
+                        showDeleteTaskDialog = true
                         showTaskMenu = false
                     }
                 )
@@ -1798,7 +1852,7 @@ private fun HistoryPage(
         val pleaseEnterUrl = stringResource(R.string.please_enter_url)
         val invalidLink = stringResource(R.string.invalid_link_please_reenter)
 
-        var inputLink by remember { mutableStateOf("") }
+        val inputLinkState = rememberTextFieldState()
 
         MiuixDialog(
             title = manualInputTitle,
@@ -1808,7 +1862,7 @@ private fun HistoryPage(
             onDismissFinished = {
                 val link = submittedLink
                 submittedLink = null
-                inputLink = ""
+                inputLinkState.clearText()
                 // Navigation may remove this page, so dispatch only after the dialog closes.
                 link?.let {
                     when (inputAction) {
@@ -1821,17 +1875,18 @@ private fun HistoryPage(
             }
         ) {
             Column {
-                TextField(
-                    value = inputLink,
-                    onValueChange = { inputLink = it },
+                MiuixDialogTextField(
+                    state = inputLinkState,
+                    readOnly = !showInputDialog,
                     label = stringResource(
                         if (inputAction == LinkInputAction.WEB_CRAWL) R.string.enter_url_hint else R.string.main_url_example
                     ),
                     useLabelAsPlaceholder = true,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(top = 16.dp)
                 ) {
                     MiuixDialogButton(
@@ -1839,13 +1894,14 @@ private fun HistoryPage(
                         onClick = {
                             onShowInputDialogChange(false)
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        enabled = showInputDialog
                     )
-                    Spacer(Modifier.width(12.dp))
                     MiuixDialogButton(
                         text = confirmText,
                         onClick = {
-                            val input = inputLink.trim()
+                            if (!showInputDialog) return@MiuixDialogButton
+                            val input = inputLinkState.text.toString().trim()
                             val hasLink = if (inputAction == LinkInputAction.WEB_CRAWL) {
                                 UrlUtils.extractFirstUrl(input) != null
                             } else {
@@ -1861,6 +1917,7 @@ private fun HistoryPage(
                             }
                         },
                         modifier = Modifier.weight(1f),
+                        enabled = showInputDialog,
                         primary = true
                     )
                 }
@@ -2209,10 +2266,11 @@ private fun TaskCell(
                 }
             }
         }
-        WindowListPopup(
+        OverlayListPopup(
             show = showActions,
             popupPositionProvider = menuPositionProvider,
             alignment = PopupPositionProvider.Align.End,
+            renderInRootScaffold = LocalMiuixComponentScope.current.popupInRootScaffold,
             onDismissRequest = { showActions = false },
             onDismissFinished = {
                 if (deleteAfterMenuDismiss) {

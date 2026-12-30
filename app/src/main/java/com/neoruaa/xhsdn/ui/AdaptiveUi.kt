@@ -14,10 +14,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
@@ -37,7 +38,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -76,40 +79,50 @@ data class WindowLayoutInfo(
 )
 
 @Composable
+internal fun safeWindowInsets(): WindowInsets =
+    WindowInsets.systemBars
+        .union(WindowInsets.captionBar)
+        .union(WindowInsets.displayCutout)
+
+@Composable
 fun rememberWindowLayoutInfo(
-    maxContentWidth: Dp = 800.dp
+    maxContentWidth: Dp = 840.dp
 ): WindowLayoutInfo {
     val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
     val layoutDirection = LocalLayoutDirection.current
-    val horizontalInsets = WindowInsets.navigationBars
-        .union(WindowInsets.displayCutout)
-        .asPaddingValues()
-    val screenWidth = configuration.screenWidthDp.dp
-    val centeredPadding = ((screenWidth - maxContentWidth) / 2).coerceAtLeast(0.dp)
+    val horizontalInsets = safeWindowInsets().asPaddingValues()
+    val windowWidth = if (containerSize.width > 0) {
+        with(density) { containerSize.width.toDp() }
+    } else {
+        configuration.screenWidthDp.dp
+    }
+    val windowHeight = if (containerSize.height > 0) {
+        with(density) { containerSize.height.toDp() }
+    } else {
+        configuration.screenHeightDp.dp
+    }
     val startInset = horizontalInsets.calculateStartPadding(layoutDirection)
     val endInset = horizontalInsets.calculateEndPadding(layoutDirection)
-    val startPadding = maxOf(
-        centeredPadding,
-        startInset
-    )
-    val endPadding = maxOf(
-        centeredPadding,
-        endInset
-    )
+    val availableWidth = (windowWidth - startInset - endInset).coerceAtLeast(0.dp)
+    val centeredPadding = ((windowWidth - maxContentWidth) / 2).coerceAtLeast(0.dp)
+    val startPadding = maxOf(centeredPadding, startInset)
+    val endPadding = maxOf(centeredPadding, endInset)
     val topBarStartPadding = (startPadding - startInset).coerceAtLeast(0.dp)
     val topBarEndPadding = (endPadding - endInset).coerceAtLeast(0.dp)
+    val isWideScreen = availableWidth >= 600.dp &&
+        (windowWidth >= 840.dp || windowHeight < windowWidth * 1.2f)
 
     return remember(
-        configuration.screenWidthDp,
-        layoutDirection,
-        maxContentWidth,
+        isWideScreen,
         startPadding,
         endPadding,
         topBarStartPadding,
         topBarEndPadding
     ) {
         WindowLayoutInfo(
-            isWideScreen = configuration.screenWidthDp >= 600,
+            isWideScreen = isWideScreen,
             contentStartPadding = startPadding,
             contentEndPadding = endPadding,
             topBarContentStartPadding = topBarStartPadding,
@@ -154,7 +167,7 @@ fun AdaptiveTopAppBar(
             contentModifier = contentModifier,
             expandable = !isWideScreen,
             isContentScrolled = scrolled,
-            progressiveBlur = true,
+            progressiveBlur = backdrop != null,
             backdrop = backdrop,
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
@@ -264,7 +277,7 @@ internal fun TopAppBarBackButton(
         contentDescription = contentDescription,
         onClick = onClick,
         modifier = modifier,
-        iconModifier = Modifier.size(if (os4) 28.dp else 24.dp).graphicsLayer {
+        iconModifier = Modifier.graphicsLayer {
             scaleX = if (direction == LayoutDirection.Rtl) -1f else 1f
         }
     )
@@ -281,7 +294,7 @@ fun TopAppBarIconButton(
 ) {
     val useOs4 = useMiuixOs4()
     if (useOs4) {
-        // This snapshot has no enabled parameter. Block input before its native clickable.
+        // GlassIconButton has no enabled parameter in 0.9.5-rc08. Block input before its clickable.
         val disabledModifier = if (enabled) Modifier else Modifier
             .clearAndSetSemantics {
                 this.contentDescription = contentDescription
@@ -305,7 +318,7 @@ fun TopAppBarIconButton(
             Icon(
                 imageVector = imageVector,
                 contentDescription = contentDescription,
-                modifier = iconModifier.size(28.dp),
+                modifier = Modifier.size(28.dp).then(iconModifier),
                 tint = if (enabled) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface
             )
         }
@@ -326,7 +339,7 @@ fun TopAppBarIconButton(
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
-            modifier = iconModifier,
+            modifier = Modifier.size(24.dp).then(iconModifier),
             tint = if (enabled) {
                 MiuixTheme.colorScheme.onSurface
             } else {

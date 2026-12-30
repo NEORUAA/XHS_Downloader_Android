@@ -73,14 +73,23 @@ import com.neoruaa.xhsdn.data.settings.AppSettings
 import com.neoruaa.xhsdn.data.settings.SettingsRepository
 import com.neoruaa.xhsdn.data.settings.formatStorageDocumentPath
 import com.neoruaa.xhsdn.data.settings.storageDisplayPathFromTreeUri
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.neoruaa.xhsdn.ui.MiuixAppTheme
 import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
+import com.neoruaa.xhsdn.ui.MiuixDialogTextField
 import com.neoruaa.xhsdn.ui.ActionIconButton
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
 import com.neoruaa.xhsdn.ui.TopAppBarBackButton
 import com.neoruaa.xhsdn.ui.MiuixSpinnerPreference
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
-import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
+import com.neoruaa.xhsdn.ui.safeWindowInsets
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import com.neoruaa.xhsdn.ui.groupedCardItems
 import com.neoruaa.xhsdn.ui.miuixBackdropSource
 import com.neoruaa.xhsdn.ui.miuixVerticalScrollEffects
@@ -325,32 +334,16 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(
-                lightScrim = AndroidColor.TRANSPARENT,
-                darkScrim = AndroidColor.TRANSPARENT
-            ),
-            navigationBarStyle = SystemBarStyle.auto(
-                lightScrim = AndroidColor.TRANSPARENT,
-                darkScrim = AndroidColor.TRANSPARENT
-            )
-        )
+        enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.navigationBarDividerColor = AndroidColor.TRANSPARENT
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !isNightMode
         setContent {
             val controller = remember { ThemeController(ColorSchemeMode.System) }
             val uiState by viewModel.state.collectAsStateWithLifecycle()
             val topBarState = rememberTopAppBarState()
-            MiuixTheme(controller = controller) {
+            MiuixAppTheme(controller = controller) {
                 MiuixComponentHost {
                     SettingsScreen(
                         uiState = uiState,
@@ -804,9 +797,7 @@ private fun SettingsScreen(
     }
 
     top.yukonga.miuix.kmp.basic.Scaffold(
-        modifier = Modifier.miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop),
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars
-            .union(androidx.compose.foundation.layout.WindowInsets.displayCutout),
+        contentWindowInsets = safeWindowInsets().only(WindowInsetsSides.Top),
         topBar = {
             AdaptiveTopAppBar(
                 title = stringResource(R.string.settings),
@@ -829,15 +820,19 @@ private fun SettingsScreen(
                 .background(MiuixTheme.colorScheme.surface)
                 .miuixBackdropSource(topBarBackdrop)
         ) {
+            val listPadding = PaddingValues(
+                start = windowLayoutInfo.contentStartPadding,
+                top = padding.calculateTopPadding(),
+                end = windowLayoutInfo.contentEndPadding
+            )
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().miuixVerticalScrollEffects(scrollBehavior),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .miuixVerticalScrollEffects(scrollBehavior)
+                    .consumeWindowInsets(listPadding),
                 overscrollEffect = null,
-                contentPadding = PaddingValues(
-                    start = windowLayoutInfo.contentStartPadding,
-                    top = padding.calculateTopPadding(),
-                    end = windowLayoutInfo.contentEndPadding
-                )
+                contentPadding = listPadding
             ) {
                 item(key = "account_top_spacing") { Spacer(Modifier.height(12.dp)) }
                 item(key = "web_account") {
@@ -1047,8 +1042,7 @@ private fun SettingsScreen(
                             summary = stringResource(
                                 R.string.version_with_prefix,
                                 BuildConfig.VERSION_NAME
-                            ),
-                            onClick = { }
+                            )
                         )
                         "check_updates" -> BasicComponent(
                             title = stringResource(R.string.settings_check_updates),
@@ -1138,7 +1132,8 @@ private fun TimeFormatDialog(
     onDismissFinished: () -> Unit,
     onInsert: (String) -> Unit,
 ) {
-    var pattern by androidx.compose.runtime.saveable.rememberSaveable(token.key) { mutableStateOf("") }
+    val patternState = rememberTextFieldState(initialText = "")
+    val pattern = patternState.text.toString()
     val timestamp = remember(token.key) { System.currentTimeMillis() }
     val valid = pattern.isEmpty() || NamingFormat.isValidDatePattern(pattern)
     val preview = when {
@@ -1153,7 +1148,12 @@ private fun TimeFormatDialog(
         onDismissFinished = onDismissFinished
     ) {
         Column(Modifier.heightIn(max = 500.dp)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .overScrollVertical()
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
+            ) {
                 FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1163,15 +1163,19 @@ private fun TimeFormatDialog(
                         R.string.settings_naming_time_month_day to "MM-dd",
                         R.string.settings_naming_time_full to NamingFormat.DEFAULT_DATE_PATTERN,
                     ).forEach { (label, value) ->
-                        TextButton(stringResource(label), { pattern = value },
+                        TextButton(stringResource(label), { patternState.setTextAndPlaceCursorAtEnd(value) },
+                            enabled = show,
                             colors = if (pattern == value) ButtonDefaults.textButtonColorsPrimary()
                                 else ButtonDefaults.textButtonColors())
                     }
                 }
-                TextField(value = pattern, onValueChange = { pattern = it },
+                MiuixDialogTextField(
+                    state = patternState,
+                    readOnly = !show,
                     label = stringResource(R.string.settings_naming_time_pattern),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                )
                 Text(stringResource(R.string.settings_naming_time_hint),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     fontSize = 14.sp, modifier = Modifier.padding(bottom = 12.dp))
@@ -1182,11 +1186,11 @@ private fun TimeFormatDialog(
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixDialogButton(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MiuixDialogButton(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), enabled = show)
                 MiuixDialogButton(stringResource(R.string.common_insert), {
                     onInsert(NamingFormat.buildPlaceholder(token.key, pattern.takeIf(String::isNotEmpty)))
-                }, Modifier.weight(1f), enabled = valid, primary = true)
+                }, Modifier.weight(1f), enabled = show && valid, primary = true)
             }
         }
     }

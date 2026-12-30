@@ -9,17 +9,23 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -41,6 +47,7 @@ import androidx.compose.ui.zIndex
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -51,10 +58,11 @@ import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import top.yukonga.miuix.kmp.window.WindowDialog
 
 private val LocalOverlayBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
@@ -80,7 +88,7 @@ fun MiuixDialog(
             backdrop = backdrop,
             title = title,
             summary = summary,
-            renderInRootScaffold = true,
+            renderInRootScaffold = scope.popupInRootScaffold,
             onDismissFinished = onDismissFinished
         ) {
             CompositionLocalProvider(LocalOverlayBackdrop provides nestedBackdrop) {
@@ -88,16 +96,62 @@ fun MiuixDialog(
             }
         }
     } else {
-        WindowDialog(
+        OverlayDialog(
             show = show,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             title = title,
             summary = summary,
+            renderInRootScaffold = scope.popupInRootScaffold,
             onDismissFinished = onDismissFinished
         ) {
             Column(Modifier.fillMaxWidth(), content = content)
         }
+    }
+}
+
+@Composable
+fun MiuixDialogTextField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    label: String = "",
+    useLabelAsPlaceholder: Boolean = false,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    outputTransformation: OutputTransformation? = null
+) {
+    if (LocalMiuixComponentScope.current.useOs4) {
+        GlassTextField(
+            state = state,
+            modifier = modifier,
+            label = label,
+            useLabelAsPlaceholder = useLabelAsPlaceholder,
+            enabled = enabled,
+            readOnly = readOnly,
+            lineLimits = lineLimits,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            trailingIcon = trailingIcon,
+            outputTransformation = outputTransformation
+        )
+    } else {
+        TextField(
+            state = state,
+            modifier = modifier,
+            label = label,
+            useLabelAsPlaceholder = useLabelAsPlaceholder,
+            enabled = enabled,
+            readOnly = readOnly,
+            lineLimits = lineLimits,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            trailingIcon = trailingIcon,
+            outputTransformation = outputTransformation
+        )
     }
 }
 
@@ -107,38 +161,61 @@ fun MiuixDialogButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    primary: Boolean = false
+    primary: Boolean = false,
+    destructive: Boolean = false
 ) {
     val textStyle = MiuixTheme.textStyles.button
     val autoSize = remember(textStyle.fontSize) {
         TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = textStyle.fontSize)
     }
-    val buttonContent: @Composable RowScope.() -> Unit = {
-        Text(
-            text = text,
-            style = textStyle,
-            autoSize = autoSize,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
     if (LocalMiuixComponentScope.current.useOs4) {
+        val role = when {
+            destructive -> GlassDialogButtonRole.Destructive
+            primary -> GlassDialogButtonRole.Primary
+            else -> GlassDialogButtonRole.Normal
+        }
         GlassDialogButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            role = if (primary) GlassDialogButtonRole.Primary else GlassDialogButtonRole.Normal,
-            content = buttonContent
-        )
+            role = role
+        ) {
+            Text(
+                text = text,
+                style = textStyle,
+                autoSize = autoSize,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     } else {
+        val colors = if (primary && !destructive) {
+            ButtonDefaults.buttonColorsPrimary()
+        } else {
+            ButtonDefaults.buttonColors()
+        }
+        val textColor = when {
+            destructive && enabled -> MiuixTheme.colorScheme.error
+            destructive -> MiuixTheme.colorScheme.error.copy(alpha = 0.3f)
+            else -> Color.Unspecified
+        }
         Button(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            colors = if (primary) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-            content = buttonContent
-        )
+            colors = colors
+        ) {
+            Text(
+                text = text,
+                style = textStyle,
+                color = textColor,
+                autoSize = autoSize,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -159,6 +236,11 @@ fun MiuixBottomSheet(
     val horizontalPadding = BottomSheetDefaults.insideMargin.width
     val buttonSize = GlassBottomSheetDefaults.ButtonSize
     val cornerRadius = horizontalPadding + buttonSize / 2
+    val bottomSafePadding = WindowInsets.systemBars
+        .union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding() + 16.dp
     if (scope.useOs4) {
         val backdrop = LocalOverlayBackdrop.current ?: scope.pageBackdrop
         val sheetBackdrop = rememberLayerBackdrop()
@@ -173,6 +255,7 @@ fun MiuixBottomSheet(
             cornerRadius = cornerRadius,
             allowDismiss = allowDismiss,
             insideMargin = DpSize.Zero,
+            renderInRootScaffold = scope.popupInRootScaffold,
             onDismissFinished = onDismissFinished,
             headerBottomContent = {
                 // The native 24.dp drag handle supplies the top inset for this concentric row.
@@ -194,14 +277,14 @@ fun MiuixBottomSheet(
                         start = horizontalPadding,
                         top = innerPadding.calculateTopPadding(),
                         end = horizontalPadding,
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                        bottom = bottomSafePadding
                     )
                 )
             }
         }
     } else {
         var sheetCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        WindowBottomSheet(
+        OverlayBottomSheet(
             show = show,
             onDismissRequest = onDismissRequest,
             modifier = modifier.onGloballyPositioned { sheetCoordinates = it },
@@ -210,13 +293,15 @@ fun MiuixBottomSheet(
             allowDismiss = allowDismiss,
             insideMargin = DpSize(0.dp, 0.dp),
             backgroundColor = MiuixTheme.colorScheme.surface,
+            renderInRootScaffold = scope.popupInRootScaffold,
             onDismissFinished = onDismissFinished
         ) {
-            WindowSheetContent(
+            OverlaySheetContent(
                 title = title,
                 startAction = startAction,
                 endAction = endAction,
                 cornerRadius = cornerRadius,
+                bottomPadding = bottomSafePadding,
                 sheetCoordinates = sheetCoordinates,
                 content = content
             )
@@ -226,16 +311,16 @@ fun MiuixBottomSheet(
 
 /** Measures the fixed header first, then lets the scroll viewport extend underneath it. */
 @Composable
-private fun WindowSheetContent(
+private fun OverlaySheetContent(
     title: String?,
     startAction: @Composable (() -> Unit)?,
     endAction: @Composable (() -> Unit)?,
     cornerRadius: Dp,
+    bottomPadding: Dp,
     sheetCoordinates: LayoutCoordinates?,
     modifier: Modifier = Modifier,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
     var reservedChromeHeight by remember { mutableIntStateOf(0) }
 
     SubcomposeLayout(

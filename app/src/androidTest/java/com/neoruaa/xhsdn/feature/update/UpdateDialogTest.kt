@@ -47,7 +47,6 @@ class UpdateDialogTest {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(MiuixTheme.colorScheme.surface)
-                                    .miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop)
                             ) {
                                 UpdateDialog(controller)
                             }

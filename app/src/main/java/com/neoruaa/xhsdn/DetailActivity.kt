@@ -57,9 +57,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import com.neoruaa.xhsdn.ui.MiuixAppTheme
 import com.neoruaa.xhsdn.ui.MiuixDialog
 import com.neoruaa.xhsdn.ui.MiuixDialogButton
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
+import com.neoruaa.xhsdn.ui.safeWindowInsets
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import com.neoruaa.xhsdn.ui.useMiuixOs4
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
@@ -110,7 +115,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flowOf
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
@@ -172,27 +177,11 @@ class DetailActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(
-                lightScrim = AndroidColor.TRANSPARENT,
-                darkScrim = AndroidColor.TRANSPARENT
-            ),
-            navigationBarStyle = SystemBarStyle.auto(
-                lightScrim = AndroidColor.TRANSPARENT,
-                darkScrim = AndroidColor.TRANSPARENT
-            )
-        )
+        enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = AndroidColor.TRANSPARENT
-        window.navigationBarColor = AndroidColor.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.navigationBarDividerColor = AndroidColor.TRANSPARENT
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !isNightMode
 
         // 获取传递的数据
         val filePaths = intent.getStringArrayListExtra(EXTRA_FILE_PATHS) ?: arrayListOf()
@@ -231,7 +220,7 @@ class DetailActivity : ComponentActivity() {
                 taskId?.let { com.neoruaa.xhsdn.feature.detail.observeDetailMediaCards(container.taskRepository, container.taskDatabase.downloadSessionDao(), it) }
                     ?: flowOf(emptyList())
             }.collectAsStateWithLifecycle(initialValue = emptyList())
-            MiuixTheme(controller = controller) {
+            MiuixAppTheme(controller = controller) {
                 MiuixComponentHost {
                     DetailScreen(
                         uiState = uiState.copy(downloadCards = cards, taskId = taskId),
@@ -423,11 +412,15 @@ private fun DetailScreen(
 
     val componentScope = LocalMiuixComponentScope.current
     val useOs4 = useMiuixOs4()
+    val menuBackdrop = rememberMiuixTopBarBackdrop()
     val menuAnchor = rememberGlassPopupAnchor()
     val moreIcon = remember(useOs4) {
         (if (useOs4) MiuixIcons.Symbol.More else MiuixIcons.Symbol.MoreCircle).toImageVector()
     }
     var menuExpanded by remember { mutableStateOf(false) }
+    var mediaToDelete by remember { mutableStateOf<MediaItem?>(null) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var confirmDeleteAfterDismiss by remember { mutableStateOf(false) }
     val copyLabel = stringResource(R.string.copy_link)
     val menuEntries = listOf(DropdownEntry(items = listOf(
         DropdownItem(
@@ -442,8 +435,8 @@ private fun DetailScreen(
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier.miuixBackdropSource(componentScope.pageBackdrop),
-            contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+            modifier = Modifier.miuixBackdropSource(menuBackdrop),
+            contentWindowInsets = safeWindowInsets().only(WindowInsetsSides.Top),
             topBar = {
                 AdaptiveTopAppBar(
                     title = uiState.taskTitle,
@@ -470,9 +463,10 @@ private fun DetailScreen(
                                 iconModifier = if (useOs4) Modifier.glassPopupAnchorContent(menuAnchor) else Modifier
                             )
                             if (!useOs4) {
-                                WindowListPopup(
+                                OverlayListPopup(
                                     show = menuExpanded,
                                     alignment = PopupPositionProvider.Align.TopEnd,
+                                    renderInRootScaffold = componentScope.popupInRootScaffold,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
                                     ListPopupColumn {
@@ -495,12 +489,16 @@ private fun DetailScreen(
                 )
             }
         ) { padding ->
-            Box(Modifier.fillMaxSize().miuixBackdropSource(topBarBackdrop)) {
+            Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface).miuixBackdropSource(topBarBackdrop)) {
                 FilesPage(
                     gridState = gridState,
                     uiState = uiState,
                     onMediaClick = onMediaClick,
-                    onDeleteMedia = onDeleteMedia,
+                    onDeleteMedia = { item ->
+                        mediaToDelete = item
+                        confirmDeleteAfterDismiss = false
+                        showDeleteDialog = true
+                    },
                     topPadding = padding.calculateTopPadding(),
                     contentStartPadding = windowLayoutInfo.contentStartPadding,
                     contentEndPadding = windowLayoutInfo.contentEndPadding,
@@ -518,9 +516,50 @@ private fun DetailScreen(
                     Icon(moreIcon, stringResource(R.string.more_options), modifier = Modifier.size(28.dp))
                 },
                 entries = menuEntries,
-                backdrop = componentScope.pageBackdrop,
+                backdrop = menuBackdrop,
                 visuals = GlassPopupDefaults.visuals(style = GlassDefaults.style(isSystemInDarkTheme()))
             )
+        }
+    }
+
+    mediaToDelete?.let { item ->
+        val fileName = item.media.displayName.ifBlank { File(item.path).name }
+        MiuixDialog(
+            title = stringResource(R.string.delete_file_dialog_title),
+            summary = stringResource(R.string.delete_file_dialog_message, fileName),
+            show = showDeleteDialog,
+            onDismissRequest = { showDeleteDialog = false },
+            onDismissFinished = {
+                val target = mediaToDelete
+                val confirmed = confirmDeleteAfterDismiss
+                confirmDeleteAfterDismiss = false
+                mediaToDelete = null
+                if (confirmed && target != null) {
+                    onDeleteMedia(target)
+                }
+            }
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                MiuixDialogButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showDeleteDialog = false },
+                    modifier = Modifier.weight(1f),
+                    enabled = showDeleteDialog
+                )
+                MiuixDialogButton(
+                    text = stringResource(R.string.apply),
+                    onClick = {
+                        confirmDeleteAfterDismiss = true
+                        showDeleteDialog = false
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = showDeleteDialog,
+                    destructive = true
+                )
+            }
         }
     }
 }
@@ -536,17 +575,18 @@ private fun FilesPage(
     contentEndPadding: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier
 ) {
+    val gridPadding = PaddingValues(
+        top = topPadding,
+        start = contentStartPadding + 12.dp,
+        end = contentEndPadding + 12.dp
+    )
     LazyVerticalStaggeredGrid(
         state = gridState,
         columns = StaggeredGridCells.Fixed(2),
         verticalItemSpacing = 10.dp,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(
-            top = topPadding,
-            start = contentStartPadding + 12.dp,
-            end = contentEndPadding + 12.dp
-        ),
-        modifier = modifier,
+        contentPadding = gridPadding,
+        modifier = modifier.consumeWindowInsets(gridPadding),
         overscrollEffect = null
     ) {
 
@@ -558,7 +598,7 @@ private fun FilesPage(
             ) {
                 SmallTitle(
                     text = stringResource(R.string.notes_content_title),
-                    insideMargin = PaddingValues(start = 12.dp, top = 8.dp)
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
             item(
@@ -598,7 +638,7 @@ private fun FilesPage(
         ) {
             SmallTitle(
                 text = stringResource(if (uiState.downloadCards.any { it.stored == null }) R.string.detail_media_files else R.string.downloaded_files_title_lower),
-                insideMargin = PaddingValues(12.dp, 0.dp)
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
             )
         }
 
@@ -647,355 +687,5 @@ private fun FilesPage(
                     .navigationBarsPadding()
             )
         }
-    }
-}
-
-@Composable
-private fun MediaWaterfall(
-    mediaItems: List<MediaItem>,
-    onMediaClick: (MediaItem) -> Unit,
-    onDeleteMedia: (MediaItem) -> Unit
-) {
-    val columns = rememberBalancedMediaColumns(mediaItems)
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        MediaColumn(
-            items = columns.left,
-            modifier = Modifier.weight(1f),
-            onMediaClick = onMediaClick,
-            onDeleteMedia = onDeleteMedia
-        )
-        MediaColumn(
-            items = columns.right,
-            modifier = Modifier.weight(1f),
-            onMediaClick = onMediaClick,
-            onDeleteMedia = onDeleteMedia
-        )
-    }
-}
-
-@Composable
-private fun MediaColumn(
-    items: List<MediaItem>,
-    modifier: Modifier = Modifier,
-    onMediaClick: (MediaItem) -> Unit,
-    onDeleteMedia: (MediaItem) -> Unit
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        items.forEach { item ->
-            MediaPreview(
-                item = item,
-                onClick = { onMediaClick(item) },
-                onDelete = onDeleteMedia
-            )
-        }
-
-        if (items.isEmpty()) {
-            Spacer(modifier = Modifier.height(1.dp))
-        }
-    }
-}
-
-private data class MediaColumns(
-    val left: List<MediaItem>,
-    val right: List<MediaItem>
-)
-
-@Composable
-private fun rememberBalancedMediaColumns(mediaItems: List<MediaItem>): MediaColumns {
-    val state = produceState(initialValue = MediaColumns(mediaItems, emptyList()), mediaItems) {
-        value = withContext(Dispatchers.IO) {
-            distributeMediaItems(mediaItems)
-        }
-    }
-    return state.value
-}
-
-private fun distributeMediaItems(mediaItems: List<MediaItem>): MediaColumns {
-    var leftItems = mutableListOf<MediaItem>()
-    var rightItems = mutableListOf<MediaItem>()
-    var leftHeight = 0f
-    var rightHeight = 0f
-
-    mediaItems.forEach { item ->
-        val estimatedHeight = estimateMediaCardHeight(item)
-        if (leftHeight <= rightHeight) {
-            leftItems.add(item)
-            leftHeight += estimatedHeight
-        } else {
-            rightItems.add(item)
-            rightHeight += estimatedHeight
-        }
-
-        if (rightHeight > leftHeight) {
-            val oldLeftItems = leftItems
-            leftItems = rightItems
-            rightItems = oldLeftItems
-
-            val oldLeftHeight = leftHeight
-            leftHeight = rightHeight
-            rightHeight = oldLeftHeight
-        }
-    }
-
-    return MediaColumns(leftItems.toList(), rightItems.toList())
-}
-
-private fun estimateMediaCardHeight(item: MediaItem): Float {
-    val aspectRatio = readAspectRatio(item)
-    val previewHeightWeight = if (aspectRatio != null && aspectRatio > 0f) {
-        1f / aspectRatio.coerceIn(0.4f, 2.5f)
-    } else {
-        1.33f
-    }
-    return previewHeightWeight + 0.34f
-}
-
-
-@Composable
-private fun MediaPreview(item: MediaItem, onClick: () -> Unit, onDelete: (MediaItem) -> Unit) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var deleteAfterDismiss by remember { mutableStateOf(false) }
-    val bitmap = rememberThumbnail(item)
-    val aspectRatio = rememberAspectRatio(item) ?: 0.75f
-    val fileName = remember(item.path) { File(item.path).name }
-    val overlayResId = remember(item.path, item.type) { previewOverlayResId(item) }
-
-    Column(
-        modifier = Modifier
-            .squircleSurface(
-                color = MiuixTheme.colorScheme.surfaceVariant,
-                cornerRadius = 18.dp
-            )
-            .clickable { onClick() }
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspectRatio),
-            contentAlignment = Alignment.Center
-        ) {
-            if (bitmap != null) {
-                androidx.compose.foundation.Image(
-                    bitmap = bitmap,
-                    contentDescription = item.path,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                PlaceholderMedia(type = item.type)
-            }
-
-            if (bitmap != null && overlayResId != null) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(id = overlayResId),
-                    contentDescription = null,
-                    modifier = Modifier.size(60.dp)
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                if (item.type == MediaType.VIDEO) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
-                        contentDescription = stringResource(R.string.play_content_description),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                val fileSize = remember(item.path) {
-                    val file = File(item.path)
-                    if (file.exists()) {
-                        val size = file.length()
-                        when {
-                            size > 1024 * 1024 * 1024 -> "%.2f GB".format(size / (1024.0 * 1024.0 * 1024.0))
-                            size > 1024 * 1024 -> "%.1f MB".format(size / (1024.0 * 1024.0))
-                            size > 1024 -> "%.1f KB".format(size / 1024.0)
-                            else -> "$size B"
-                        }
-                    } else {
-                        "--"
-                    }
-                }
-                Text(
-                    text = fileSize,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
-            }
-            Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                contentDescription = stringResource(R.string.delete_content_description),
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { showDeleteDialog = true }
-            )
-        }
-    }
-
-    MiuixDialog(
-        title = stringResource(R.string.delete_file_dialog_title),
-        summary = stringResource(R.string.delete_file_dialog_message, fileName),
-        show = showDeleteDialog,
-        onDismissRequest = { showDeleteDialog = false },
-        onDismissFinished = {
-            if (deleteAfterDismiss) {
-                deleteAfterDismiss = false
-                val file = File(item.path)
-                if (file.exists()) {
-                    file.delete()
-                }
-                onDelete(item)
-            }
-        }
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(top = 8.dp)
-        ) {
-            MiuixDialogButton(
-                text = stringResource(R.string.cancel),
-                onClick = { showDeleteDialog = false },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(12.dp))
-            MiuixDialogButton(
-                text = stringResource(R.string.apply),
-                onClick = {
-                    deleteAfterDismiss = true
-                    showDeleteDialog = false
-                },
-                modifier = Modifier.weight(1f),
-                primary = true
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlaceholderMedia(
-    type: MediaType
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            painter = rememberSymbolPainter(if (type == MediaType.VIDEO) MiuixIcons.Symbol.Play else MiuixIcons.Symbol.Info),
-            contentDescription = null,
-            modifier = Modifier.size(36.dp),
-            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        )
-    }
-}
-
-private fun previewOverlayResId(item: MediaItem): Int? {
-    return when {
-        item.type == MediaType.VIDEO -> R.drawable.play_button_overlay
-        isLivePhotoItem(item) -> R.drawable.live_photo_overlay
-        else -> null
-    }
-}
-
-private fun isLivePhotoItem(item: MediaItem): Boolean {
-    if (item.type != MediaType.IMAGE) {
-        return false
-    }
-    val fileName = File(item.path).name.lowercase()
-    return "_live." in fileName || "_live_" in fileName
-}
-
-@Composable
-private fun rememberThumbnail(item: MediaItem): ImageBitmap? {
-    // 先检查缓存
-    val cachedBitmap = thumbnailCache.get(item.path)
-    if (cachedBitmap != null) {
-        return cachedBitmap
-    }
-
-    val state = produceState<ImageBitmap?>(initialValue = null, item.path) {
-        value = withContext(Dispatchers.IO) {
-            // 再次检查缓存（可能在等待期间被其他协程加载）
-            thumbnailCache.get(item.path)?.let { return@withContext it }
-
-            val file = File(item.path)
-            if (!file.exists()) return@withContext null
-            val bitmap = runCatching {
-                when (item.type) {
-                    MediaType.IMAGE -> decodeSampledBitmap(file.path, 720, 720)?.asImageBitmap()
-                    MediaType.VIDEO -> createVideoThumbnail(file)?.asImageBitmap()
-                    MediaType.OTHER -> null
-                }
-            }.getOrNull()
-
-            // 存入缓存
-            bitmap?.let { thumbnailCache.put(item.path, it) }
-            bitmap
-        }
-    }
-    return state.value
-}
-
-@Composable
-private fun rememberAspectRatio(item: MediaItem): Float? {
-    return remember(item.path) {
-        readAspectRatio(item)
-    }
-}
-
-private fun readAspectRatio(item: MediaItem): Float? {
-    return runCatching {
-        when (item.type) {
-            MediaType.IMAGE -> {
-                val options = android.graphics.BitmapFactory.Options().apply {
-                    inJustDecodeBounds = true
-                }
-                android.graphics.BitmapFactory.decodeFile(item.path, options)
-                if (options.outWidth > 0 && options.outHeight > 0) {
-                    options.outWidth.toFloat() / options.outHeight.toFloat()
-                } else {
-                    null
-                }
-            }
-
-            MediaType.VIDEO -> {
-                val retriever = android.media.MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(item.path)
-                    val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull()
-                    val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull()
-                    if (width != null && height != null && height > 0f) width / height else null
-                } finally {
-                    retriever.release()
-                }
-            }
-
-            MediaType.OTHER -> null
-        }
-    }.getOrNull()
-}
-
-// 缓存用于缩略图
-private val thumbnailCache = object : LinkedHashMap<String, ImageBitmap>(100, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
-        return size > 100
     }
 }

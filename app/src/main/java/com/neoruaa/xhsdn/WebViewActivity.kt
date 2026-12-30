@@ -54,7 +54,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import com.neoruaa.xhsdn.ui.MiuixAppTheme
 import com.neoruaa.xhsdn.ui.MiuixComponentHost
+import com.neoruaa.xhsdn.ui.safeWindowInsets
 import com.neoruaa.xhsdn.ui.LocalMiuixComponentScope
 import com.neoruaa.xhsdn.ui.AdaptiveTopAppBar
 import com.neoruaa.xhsdn.ui.TopAppBarBackButton
@@ -83,21 +90,11 @@ class WebViewActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(lightScrim = android.graphics.Color.TRANSPARENT, darkScrim = android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(lightScrim = android.graphics.Color.TRANSPARENT, darkScrim = android.graphics.Color.TRANSPARENT)
-        )
+        enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
-        val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !isNightMode
 
         val initialUrl = intent?.getStringExtra("url")
         val taskId = intent?.getLongExtra("task_id", -1L) ?: -1L
@@ -106,7 +103,7 @@ class WebViewActivity : ComponentActivity() {
             val controller = remember { ThemeController(ColorSchemeMode.System) }
             val localInitialUrl = initialUrl // Capture the variable in the composition scope
             val activity = this@WebViewActivity
-            MiuixTheme(controller = controller) {
+            MiuixAppTheme(controller = controller) {
                 MiuixComponentHost {
                     WebViewScreen(
                         initialUrl = localInitialUrl,
@@ -154,7 +151,7 @@ private fun WebViewScreen(
     val container = remember(context) { (context.applicationContext as XHSApplication).appContainer }
     val lifecycleOwner = LocalLifecycleOwner.current
     val accountScript = remember(context) { context.assets.open("xhs_account.js").bufferedReader().use { it.readText() } }
-    var urlText by remember { mutableStateOf(TextFieldValue(initialUrl ?: "")) }
+    val urlTextState = rememberTextFieldState(initialText = initialUrl ?: "")
     var loading by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf(0) }
 
@@ -226,13 +223,13 @@ private fun WebViewScreen(
     }
 
     Scaffold(
-        modifier = Modifier.miuixBackdropSource(LocalMiuixComponentScope.current.pageBackdrop),
-        contentWindowInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout),
+        contentWindowInsets = safeWindowInsets().only(WindowInsetsSides.Top),
         topBar = {
             AdaptiveTopAppBar(
                 title = stringResource(R.string.webview_title),
                 isWideScreen = windowLayoutInfo.isWideScreen,
                 backdrop = topBarBackdrop,
+                isContentScrolled = false,
                 navigationIcon = {
                     TopAppBarBackButton(
                         contentDescription = stringResource(R.string.back_content_description),
@@ -246,9 +243,9 @@ private fun WebViewScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MiuixTheme.colorScheme.surface)
                 .miuixBackdropSource(topBarBackdrop)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .background(MiuixTheme.colorScheme.surface)
                 .padding(top = padding.calculateTopPadding())
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -264,22 +261,21 @@ private fun WebViewScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TextField(
-                    value = urlText,
-                    onValueChange = { urlText = it },
+                    state = urlTextState,
                     modifier = Modifier.fillMaxWidth(),
                     label = stringResource(R.string.webview_enter_url),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default.copy(imeAction = ImeAction.Go),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { loadUrl(webView, urlText.text) })
+                    onKeyboardAction = { loadUrl(webView, urlTextState.text.toString()) }
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = { loadUrl(webView, urlText.text) },
+                        onClick = { loadUrl(webView, urlTextState.text.toString()) },
                         modifier = Modifier.weight(1f),
-                        enabled = urlText.text.isNotBlank(),
+                        enabled = urlTextState.text.isNotBlank(),
                     ) {
                         Text(
                             text = stringResource(R.string.webview_go)
@@ -340,7 +336,7 @@ private fun WebViewScreen(
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 loading = true
-                url?.let { urlText = TextFieldValue(it) }
+                url?.let { urlTextState.setTextAndPlaceCursorAtEnd(it) }
                 // Clear sniffed URLs on new page load
                 sniffedVideoUrls.clear()
             }

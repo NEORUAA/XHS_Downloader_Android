@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.neoruaa.xhsdn.R
@@ -243,6 +242,7 @@ fun SelectableMediaWaterfall(
                 columns = StaggeredGridCells.Fixed(2),
                 state = state,
                 modifier = Modifier.fillMaxWidth().miuixVerticalScrollEffects(),
+                overscrollEffect = null,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalItemSpacing = 10.dp,
                 contentPadding = gridPadding,
@@ -424,8 +424,6 @@ fun DetailMediaPreview(
     onThumbnailLoadComplete: () -> Unit = {},
     showResolution: Boolean = false
 ) {
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var deleteAfterDismiss by remember { mutableStateOf(false) }
     val thumbnailState = rememberStoredThumbnail(item)
     val bitmap = thumbnailState.bitmap
     val currentLoadCompleteCallback by rememberUpdatedState(onThumbnailLoadComplete)
@@ -434,7 +432,6 @@ fun DetailMediaPreview(
     }
     val aspectRatio = if (thumbnailLayoutReady) bitmap.aspectRatioOrDefault() else 0.75f
     val overlayResId = remember(item.path, item.type) { storedOverlayResId(item) }
-    val fileName = item.media.displayName
     val fileSize = if (showResolution && item.type != MediaType.OTHER) rememberStoredResolution(item) else rememberStoredFileSize(item)
 
     Column(
@@ -510,42 +507,8 @@ fun DetailMediaPreview(
                 contentDescription = stringResource(R.string.delete_content_description),
                 modifier = Modifier
                     .size(24.dp)
-                    .clickable { showDeleteDialog = true },
+                    .clickable(onClick = onDelete),
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-            )
-        }
-    }
-
-    MiuixDialog(
-        title = stringResource(R.string.delete_file_dialog_title),
-        summary = stringResource(R.string.delete_file_dialog_message, fileName),
-        show = showDeleteDialog,
-        onDismissRequest = { showDeleteDialog = false },
-        onDismissFinished = {
-            if (deleteAfterDismiss) {
-                deleteAfterDismiss = false
-                onDelete()
-            }
-        }
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(top = 8.dp)
-        ) {
-            MiuixDialogButton(
-                text = stringResource(R.string.cancel),
-                onClick = { showDeleteDialog = false },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.size(12.dp))
-            MiuixDialogButton(
-                text = stringResource(R.string.apply),
-                onClick = {
-                    deleteAfterDismiss = true
-                    showDeleteDialog = false
-                },
-                modifier = Modifier.weight(1f),
-                primary = true
             )
         }
     }
@@ -663,8 +626,8 @@ fun SelectableMediaPreview(
                 }
             }
             Checkbox(
-                state = if (selected) ToggleableState.On else ToggleableState.Off,
-                onClick = onToggle,
+                checked = selected,
+                onCheckedChange = null,
                 modifier = Modifier.size(26.dp)
             )
         }

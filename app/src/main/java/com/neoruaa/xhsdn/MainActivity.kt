@@ -487,7 +487,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val navigateTo = remember(backStack) {
                         { route: AppRoute ->
-                            if (backStack.lastOrNull() != route) backStack.add(route)
+                            if (route !in backStack) backStack.add(route)
                         }
                     }
                     val requestedRoute = pendingRoute.value
